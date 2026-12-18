@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Scrum Crew — офис команды</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 14 14" width="38" height="38" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="1" y="1" width="12" height="12" fill="#2f2a24"/>
+          <rect x="2" y="2" width="10" height="10" fill="#fffaf0"/>
+          <rect x="3" y="3" width="8" height="4" fill="#e2725b"/>
+          <rect x="4" y="5" width="2" height="2" fill="#fffaf0"/>
+          <rect x="8" y="5" width="2" height="2" fill="#fffaf0"/>
+          <rect x="3" y="8" width="8" height="2" fill="#7ba686"/>
+          <rect x="5" y="10" width="4" height="2" fill="#f2c14e"/>
+          <rect x="0" y="0" width="2" height="2" fill="#2f2a24"/>
+          <rect x="12" y="0" width="2" height="2" fill="#2f2a24"/>
+          <rect x="0" y="12" width="2" height="2" fill="#2f2a24"/>
+          <rect x="12" y="12" width="2" height="2" fill="#2f2a24"/>
+        </svg>
+        <div class="brand-copy">
+          <p class="eyebrow">Scrum Crew</p>
+          <h1 class="project-name" id="project-name">офис команды</h1>
+        </div>
+      </div>
+
+      <div class="status-wrap">
+        <div class="status-pill" id="status-pill" data-tone="idle">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="status-text">подключаюсь…</span>
+        </div>
+        <div class="timer" id="timer" hidden>—</div>
+      </div>
+
+      <div class="meta" id="run-meta" aria-label="Параметры запуска">
+        <span class="chip" id="meta-sprint" hidden></span>
+        <span class="chip chip-task" id="meta-task" hidden></span>
+        <span class="chip subtle" id="meta-attempt" hidden></span>
+        <span class="chip subtle" id="meta-round" hidden></span>
+        <span class="chip subtle" id="meta-usage" hidden></span>
+      </div>
+    </header>
+
+    <main class="office-shell">
+      <section class="office-card" aria-label="Офис команды">
+        <div class="scene" id="scene">
+          <canvas id="office-canvas" width="960" height="600" aria-hidden="true"></canvas>
+
+          <div class="scene-layer" id="scene-layer">
+            <span class="station-label label-board">Задачи</span>
+            <span class="station-label label-checks">Проверки</span>
+            <span class="station-label label-merge">Выпуск</span>
+            <span class="station-label label-human">Вы</span>
+
+            <div class="bubble bubble-worker at-worker" data-bubble="worker" hidden>
+              <span class="bubble-text"></span>
+              <span class="bubble-age"></span>
+            </div>
+            <div class="bubble bubble-runtime at-runtime" data-bubble="runtime" hidden>
+              <span class="bubble-text"></span>
+              <span class="bubble-age"></span>
+            </div>
+            <div class="bubble bubble-reviewer at-reviewer" data-bubble="reviewer" hidden>
+              <span class="bubble-text"></span>
+              <span class="bubble-age"></span>
+            </div>
+            <div class="bubble bubble-security at-security" data-bubble="security" hidden>
+              <span class="bubble-text"></span>
+              <span class="bubble-age"></span>
+            </div>
+            <div class="bubble bubble-human at-human" data-bubble="human" hidden>
+              <span class="bubble-text"></span>
+              <span class="bubble-age"></span>
+            </div>
+          </div>
+
+          <div class="connection-banner" id="connection-banner" role="status" hidden>
+            Нет связи с crew-loop ui. Последние данные: <span id="connection-time">—</span>
+          </div>
+
+          <div class="scene-overlay empty-card" id="empty-card" hidden>
+            <div class="empty-box">
+              <div class="empty-art" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span>
+              </div>
+              <h2 id="empty-title">Офис пока пуст</h2>
+              <p id="empty-text">Запустите цикл, и здесь появится работа команды.</p>
+              <code id="empty-cmd">crew-loop run --sprint 1</code>
+            </div>
+          </div>
+
+          <aside class="inspector" id="inspector" aria-label="Карточка роли" hidden>
+            <div class="inspector-head">
+              <div>
+                <p class="eyebrow" id="inspector-eyebrow">Роль</p>
+                <h2 id="inspector-title"></h2>
+              </div>
+              <button type="button" class="icon-button" id="inspector-close" aria-label="Закрыть карточку">×</button>
+            </div>
+            <p class="inspector-status" id="inspector-status"></p>
+            <dl class="facts" id="inspector-facts"></dl>
+            <div class="inspector-section" id="inspector-actions-wrap" hidden>
+              <h3>Последние действия</h3>
+              <ul class="action-list" id="inspector-actions"></ul>
+            </div>
+            <div class="inspector-section" id="inspector-error-wrap" hidden>
+              <h3>Последняя ошибка</h3>
+              <p class="error-text" id="inspector-error"></p>
+            </div>
+            <div class="inspector-note" id="inspector-note" hidden></div>
+          </aside>
+        </div>
+
+        <div class="party-bar" id="party-bar" role="group" aria-label="Команда">
+          <button type="button" class="role-card" data-role="worker" aria-pressed="false">
+            <span class="role-avatar avatar-worker" aria-hidden="true"></span>
+            <span class="role-copy"><span class="role-name">Worker</span><span class="role-state">свободен</span></span>
+          </button>
+          <button type="button" class="role-card" data-role="reviewer" aria-pressed="false">
+            <span class="role-avatar avatar-reviewer" aria-hidden="true"></span>
+            <span class="role-copy"><span class="role-name">Reviewer</span><span class="role-state">свободен</span></span>
+          </button>
+          <button type="button" class="role-card" data-role="security" aria-pressed="false">
+            <span class="role-avatar avatar-security" aria-hidden="true"></span>
+            <span class="role-copy"><span class="role-name">Security</span><span class="role-state">спит</span></span>
+          </button>
+          <button type="button" class="role-card" data-role="runtime" aria-pressed="false">
+            <span class="role-avatar avatar-runtime" aria-hidden="true"></span>
+            <span class="role-copy"><span class="role-name">Runtime</span><span class="role-state">свободен</span></span>
+          </button>
+          <button type="button" class="role-card role-card-human" data-role="human" aria-pressed="false">
+            <span class="role-avatar avatar-human" aria-hidden="true"></span>
+            <span class="role-copy"><span class="role-name">Вы</span><span class="role-state">наблюдаете</span></span>
+          </button>
+        </div>
+      </section>
+
+      <section class="feed-card" aria-label="Лента событий">
+        <div class="feed-head">
+          <h2>Что происходит</h2>
+          <span class="feed-count" id="feed-count"></span>
+        </div>
+        <ol class="feed" id="feed"></ol>
+        <p class="feed-empty" id="feed-empty">События появятся, когда цикл начнёт работу.</p>
+      </section>
+    </main>
+
+    <footer class="footnote">
+      <span>Только чтение <code>.scrum</code></span>
+      <span class="footnote-sep" aria-hidden="true">·</span>
+      <span>Всё остаётся на этой машине</span>
+    </footer>
+  </div>
+
+  <div class="sr-only" id="live-region" aria-live="polite"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

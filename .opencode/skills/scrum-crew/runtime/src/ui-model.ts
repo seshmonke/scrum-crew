@@ -313,7 +313,7 @@ export function summarizeEvent(record: RawEvent, context: { taskTier: string | n
         record,
         "human",
         "warn",
-        gates.length > 0 ? `нужно подтверждение: ${gates.join(", ")}` : "нужно подтверждение человека",
+        gates.length > 0 ? `запрошено подтверждение: ${gates.join(", ")}` : "запрошено подтверждение человека",
         { from: "hub", to: "human", tone: "wait" },
       );
     }

@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defaultConfig, loadConfig, validateConfig, CONFIG_RELATIVE_PATH } from "./config.ts";
@@ -26,6 +27,7 @@ import {
   toPosix,
 } from "./util.ts";
 import { runLoop } from "./loop.ts";
+import { startUiServer } from "./ui-server.ts";
 
 const OPENCODE_REQUIRED_RUN_FLAGS = [
   "--agent",
@@ -651,4 +653,47 @@ export async function commandApprove(cwd: string, taskId: string, reason?: strin
   }
   console.log(`crew-loop approve: gates approved for ${taskId}${gates.length > 0 ? `: ${gates.join(", ")}` : ""}`);
   return EXIT.OK;
+}
+
+function openBrowser(url: string): void {
+  const command = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
+  const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
+  try {
+    const child = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
+    child.on("error", () => {
+      // headless or missing launcher: the printed URL is enough
+    });
+    child.unref();
+  } catch {
+    // headless or missing launcher: the printed URL is enough
+  }
+}
+
+export async function commandUi(cwd: string, options: { port: number; open: boolean }): Promise<number> {
+  const root = (await isGitRepository(cwd)) ? await gitTopLevel(cwd) : resolve(cwd);
+  let server;
+  try {
+    server = await startUiServer({ root, port: options.port });
+  } catch (error) {
+    console.error(`crew-loop ui: cannot start on 127.0.0.1:${options.port}: ${errorMessage(error)}`);
+    return EXIT.ERROR;
+  }
+  console.log(`Scrum Crew Office: ${server.url}`);
+  console.log("Press Ctrl+C to stop.");
+  if (options.open) openBrowser(server.url);
+  return new Promise<number>((resolvePromise) => {
+    let closing = false;
+    const shutdown = (): void => {
+      if (closing) return;
+      closing = true;
+      process.off("SIGINT", shutdown);
+      process.off("SIGTERM", shutdown);
+      void server.close().then(
+        () => resolvePromise(EXIT.OK),
+        () => resolvePromise(EXIT.ERROR),
+      );
+    };
+    process.once("SIGINT", shutdown);
+    process.once("SIGTERM", shutdown);
+  });
 }

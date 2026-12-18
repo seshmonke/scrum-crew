@@ -7,6 +7,7 @@ import {
   commandRun,
   commandStatus,
   commandStop,
+  commandUi,
   commandValidate,
 } from "./commands.ts";
 import { EXIT } from "./loop.ts";
@@ -24,6 +25,7 @@ Usage:
   crew-loop stop [--reason TEXT]
   crew-loop answer <question-id> --text TEXT
   crew-loop approve <task-id> [--reason TEXT]
+  crew-loop ui [--port N] [--no-open]
 
 Exit codes:
   0  success
@@ -177,6 +179,28 @@ async function main(): Promise<number> {
       }
       if (!taskId) return failUsage("approve requires a task id");
       return commandApprove(cwd, taskId, reason);
+    }
+    case "ui": {
+      let port = 4780;
+      let open = true;
+      for (let i = 0; i < rest.length; ) {
+        const arg = rest[i] ?? "";
+        if (arg === "--no-open") {
+          open = false;
+          i += 1;
+        } else if (arg === "--port" || arg.startsWith("--port=")) {
+          const parsed = takeValue(rest, i, "--port");
+          if (parsed.error) return failUsage(parsed.error);
+          port = Number(parsed.value);
+          i = parsed.next;
+        } else {
+          return failUsage(`unknown ui argument: ${arg}`);
+        }
+      }
+      if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        return failUsage("--port must be an integer between 1 and 65535");
+      }
+      return commandUi(cwd, { port, open });
     }
     default:
       return failUsage(`unknown command: ${command}`);
