@@ -1,0 +1,166 @@
+# Архитектура crew-loop
+
+## Компоненты
+
+```text
+.opencode/skills/scrum-crew/runtime/
+  src/cli.ts          разбор аргументов и exit codes
+  src/commands.ts     init, validate, run, resume, status, stop, answer, approve
+  src/config.ts       дефолты, merge, проверка loop.json
+  src/schemas.ts      state, board, budget, events, brief, review
+  src/frontmatter.ts  строгий парсер YAML-подмножества
+  src/store.ts        пути, атомарные записи, lock, карта, события
+  src/git.ts          git worktree, diff, rebase, merge, push
+  src/github.ts       gh auth, label, PR, checks, merge
+  src/gates.ts        owns, protected, размер, артефакты, review, RED-проба
+  src/machine.ts      таблица переходов состояний задачи
+  src/adapters.ts     AgentRunner: OpenCode и fake
+  src/process.ts      запуск процессов, таймауты, STOP, группы процессов
+  src/loop.ts         основной цикл и шаги фаз
+  src/util.ts         атомарная запись, glob, пути, утилиты
+```
+
+## Поток управления
+
+```mermaid
+flowchart TD
+  CLI["crew-loop run / resume"] --> VALIDATE["validate: config, state, map, agents"]
+  VALIDATE -->|fail| EXIT3["exit 3"]
+  VALIDATE -->|ok| LOCK["acquire run.lock"]
+  LOCK --> RUN["run.json + state.active_run"]
+  RUN --> CHECK{"STOP / stop.request / бюджет?"}
+  CHECK -->|STOP| STOPPED["status=stopped, exit 5"]
+  CHECK -->|бюджет| BUDGET["status=paused, exit 6"]
+  CHECK -->|ok| SELECT["выбор задачи из board.json"]
+  SELECT -->|нет задач| FINISH["status=finished, exit 0"]
+  SELECT --> PREP["PREPARING"]
+  PREP --> WORK["WORKING / FIXING: OpenCode worker"]
+  WORK --> VERIFY["VERIFYING: код и команды"]
+  VERIFY -->|fail и есть попытки| WORK
+  VERIFY -->|fail и лимит| LIMIT["pause / defer"]
+  VERIFY -->|pass| REVIEW["REVIEWING: свежий reviewer"]
+  REVIEW -->|REQUEST_CHANGES| WORK
+  REVIEW -->|APPROVE| MERGE["MERGING: merge train"]
+  MERGE -->|CI red и есть циклы| WORK
+  MERGE -->|merged| DONE["DONE: board + state + events"]
+  DONE --> SELECT
+```
+
+## Машина состояний задачи
+
+```mermaid
+stateDiagram-v2
+  [*] --> READY
+  READY --> PREPARING: task_picked
+  PREPARING --> WORKING: worktree + setup + openspec
+  WORKING --> VERIFYING: worker exit 0
+  VERIFYING --> REVIEWING: гейты и verify pass
+  VERIFYING --> FIXING: гейт/verify fail
+  REVIEWING --> FIXING: REQUEST_CHANGES
+  REVIEWING --> MERGING: APPROVE (+ security для T2)
+  FIXING --> VERIFYING: worker exit 0
+  MERGING --> DONE: squash-merge
+  MERGING --> FIXING: красный CI
+  READY --> PAUSED: human gate
+  PREPARING --> PAUSED: вопрос/ошибка
+  WORKING --> PAUSED: вопрос/лимит/бюджет
+  VERIFYING --> PAUSED: лимит/бюджет
+  REVIEWING --> PAUSED: лимит/бюджет
+  MERGING --> PAUSED: лимит/бюджет
+  READY --> DEFERRED: onLimit=defer
+  PAUSED --> PREPARING: resume/approve/answer
+  PAUSED --> WORKING: resume/answer
+  PAUSED --> VERIFYING: resume
+  PAUSED --> REVIEWING: resume
+  PAUSED --> FIXING: resume
+  PAUSED --> MERGING: resume
+  DEFERRED --> READY: ручное решение
+  DONE --> [*]
+```
+
+Внутренние фазы рана: `PREPARING`, `WORKING`, `VERIFYING`, `REVIEWING`,
+`FIXING`, `MERGING`. Терминальные статусы задачи в `board.json`: `done`,
+`deferred`, `blocked`; активные: `claimed`, `in_progress`, `changes_requested`,
+`in_review`, `approved`, `merging`; исходный: `ready`.
+
+## Sequence задачи
+
+```mermaid
+sequenceDiagram
+  participant R as crew-loop
+  participant G as Git worktree
+  participant W as Worker (OpenCode)
+  participant V as Verify/RED
+  participant Rev as Reviewer (OpenCode)
+  participant GH as GitHub/local main
+
+  R->>G: worktree add -b task/<id>-<slug> от base
+  R->>W: brief + owns + артефакты
+  W-->>R: exit code + report/handoff/evidence
+  R->>G: commit изменений задачи
+  R->>V: owns, protected, размер, RED-проба, verify
+  V-->>R: exit code + evidence
+  R->>Rev: brief, diff, report, evidence (свежая сессия)
+  Rev-->>R: .scrum/reviews/NN-<task>-r<n>.md
+  R->>R: YAML frontmatter: APPROVE / REQUEST_CHANGES
+  R->>V: rebase/merge base + повторный verify
+  R->>GH: push + PR + label reviewed + checks
+  GH-->>R: checks pass
+  R->>GH: squash-merge
+  R->>R: board done, events, cleanup worktree
+```
+
+## Адаптер OpenCode
+
+`AgentRunner` принимает `cwd`, агента, модель, prompt, session id, лог-каталог,
+таймаут и `shouldStop`. Реализации:
+
+- `OpenCodeAgentRunner` запускает
+  `opencode run --agent <id> --format json --auto --standalone --archived` с
+  явным `--model`, если модель задана, и `--session`, если сессия продолжается.
+  Рабочий каталог процесса — task worktree.
+- `FakeAgentRunner` читает JSON-сценарий по ключам шагов (`worker:1`,
+  `reviewer:1`, `security:1`, `worker:1-answer`) и пишет файлы в worktree.
+
+`validate` проверяет через `opencode debug agents`, что настроенные агенты
+загружены, имеют режим `primary` или `all` и что вычисленные правила
+permissions запрещают запись состояния, внешние каталоги, `question`,
+субагентов, push и merge. Это защищает от молчаливого отката OpenCode на
+агента по умолчанию.
+
+Использование токенов берётся из `opencode session export <sessionID>`.
+Поток `--format json` служит для `sessionID`, логов и диагностики; при
+отсутствии экспорта допускается оценка по `step_finish`, но она помечается
+предупреждением. Нет usage — бюджет по стоимости и токенам не блокирует,
+пишется событие `budget_warning`.
+
+## Хранение и восстановление
+
+- Каноническое состояние рана — `.scrum/runs/<run-id>/run.json`.
+- Публичные снимки — `.scrum/state.json`, `board.json`, `budget.json`,
+  `events.jsonl`, `.scrum/README.md`; их пишет только рантайм.
+- Перед шагом в `run.json` пишется `currentStep`. После падения процесса
+  `resume` видит незавершённый шаг и повторяет его. Для worker повтор не
+  расходует новую попытку.
+- Артефакты задачи после каждого шага копируются в
+  `.scrum/runs/<run-id>/checkpoints/<task>/`.
+- Внешние эффекты идемпотентны: существующий PR ищется по head-ветке,
+  merge проверяется через `gh pr view`, работа с веткой — через
+  `git ls-remote` и `git worktree list`.
+- Lock `.scrum/locks/run.lock` содержит `runId`, `pid`, `hostname`, время.
+  Живой PID на этом хосте блокирует второй запуск; мёртвый PID позволяет
+  `resume` забрать lock. Lock с другого хоста не снимается автоматически.
+
+## Инварианты
+
+1. Ни один переход фазы не выполняется без записи в `run.json`.
+2. `events.jsonl` только дополняется; недописанная последняя строка
+   восстанавливается, целая битая строка — ошибка.
+3. Merge идёт строго по одной задаче; параллельный merge запрещён.
+4. Защищённые пути не попадают в diff задачи; task-артефакты разрешены.
+5. Push, PR, label и merge выполняет только рантайм.
+6. Worker и reviewer не получают GitHub-токены и git credential переменные.
+7. `.scrum/STOP` проверяется перед каждым шагом и во время процессов.
+8. Force push не используется.
+9. Повторный `verify` обязателен после rebase или merge base.
+10. APPROVE-артефакт обязателен до метки `reviewed` и merge.

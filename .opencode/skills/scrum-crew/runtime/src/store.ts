@@ -1,0 +1,573 @@
+import {
+  closeSync,
+  cpSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
+import os from "node:os";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import type {
+  BoardFile,
+  BoardTask,
+  BriefMeta,
+  BudgetFile,
+  EventRecord,
+  LoopConfig,
+  RunState,
+  StateFile,
+} from "./types.ts";
+import {
+  asBoardFile,
+  asBudgetFile,
+  asStateFile,
+  assertBriefMatches,
+  parseBrief,
+  validateBoardValue,
+  validateBudgetValue,
+  validateEventsText,
+  validateStateValue,
+} from "./schemas.ts";
+import { atomicWriteFileSync, atomicWriteJsonSync, ensureDir, nowIso, padSprint, readJsonFile, toPosix } from "./util.ts";
+
+export const ACTIVE_TASK_STATUSES = new Set([
+  "claimed",
+  "in_progress",
+  "changes_requested",
+  "in_review",
+  "approved",
+  "merging",
+]);
+
+export class LockError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "LockError";
+  }
+}
+
+interface LockFile {
+  runId: string;
+  pid: number;
+  hostname: string;
+  startedAt: string;
+  updatedAt: string;
+}
+
+function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === "EPERM";
+  }
+}
+
+export class Store {
+  readonly root: string;
+  readonly scrumDir: string;
+  readonly statePath: string;
+  readonly boardPath: string;
+  readonly budgetPath: string;
+  readonly eventsPath: string;
+  readonly mapPath: string;
+  readonly configPath: string;
+  readonly lockPath: string;
+
+  constructor(root: string) {
+    this.root = resolve(root);
+    this.scrumDir = join(this.root, ".scrum");
+    this.statePath = join(this.scrumDir, "state.json");
+    this.boardPath = join(this.scrumDir, "board.json");
+    this.budgetPath = join(this.scrumDir, "budget.json");
+    this.eventsPath = join(this.scrumDir, "events.jsonl");
+    this.mapPath = join(this.scrumDir, "README.md");
+    this.configPath = join(this.scrumDir, "loop.json");
+    this.lockPath = join(this.scrumDir, "locks", "run.lock");
+  }
+
+  runDir(runId: string): string {
+    return join(this.scrumDir, "runs", runId);
+  }
+
+  runStatePath(runId: string): string {
+    return join(this.runDir(runId), "run.json");
+  }
+
+  runLogDir(runId: string, taskId: string | null): string {
+    return taskId ? join(this.runDir(runId), taskId) : this.runDir(runId);
+  }
+
+  runCheckpointDir(runId: string, taskId: string): string {
+    return join(this.runDir(runId), "checkpoints", taskId);
+  }
+
+  taskDir(sprint: number, taskId: string): string {
+    return join(this.scrumDir, "sprints", padSprint(sprint), "tasks", taskId);
+  }
+
+  worktreeTaskDir(worktree: string, sprint: number, taskId: string): string {
+    return join(worktree, ".scrum", "sprints", padSprint(sprint), "tasks", taskId);
+  }
+
+  reviewPath(sprint: number, taskId: string, round: number, security = false): string {
+    const suffix = security ? "-security" : "";
+    return join(this.scrumDir, "reviews", `${padSprint(sprint)}-${taskId}${suffix}-r${round}.md`);
+  }
+
+  reviewRelativePath(sprint: number, taskId: string, round: number, security = false): string {
+    const suffix = security ? "-security" : "";
+    return `.scrum/reviews/${padSprint(sprint)}-${taskId}${suffix}-r${round}.md`;
+  }
+
+  sprintFile(sprint: number): string {
+    return join(this.scrumDir, "sprints", padSprint(sprint), "sprint.md");
+  }
+
+  approvalPath(taskId: string): string {
+    return join(this.scrumDir, "approvals", `${taskId}.json`);
+  }
+
+  questionPath(id: string): string {
+    return join(this.scrumDir, "questions", `${id}.md`);
+  }
+
+  readState(): StateFile {
+    const value = readJsonFile<unknown>(this.statePath);
+    const errors = validateStateValue(value);
+    if (errors.length > 0) throw new Error(errors.join("; "));
+    return asStateFile(value);
+  }
+
+  writeState(state: StateFile): void {
+    const errors = validateStateValue(state);
+    if (errors.length > 0) throw new Error(errors.join("; "));
+    atomicWriteJsonSync(this.statePath, state);
+  }
+
+  readBoard(): BoardFile {
+    const value = readJsonFile<unknown>(this.boardPath);
+    const errors = validateBoardValue(value);
+    if (errors.length > 0) throw new Error(errors.join("; "));
+    return asBoardFile(value);
+  }
+
+  writeBoard(board: BoardFile): void {
+    const errors = validateBoardValue(board);
+    if (errors.length > 0) throw new Error(errors.join("; "));
+    atomicWriteJsonSync(this.boardPath, board);
+  }
+
+  readBudget(): BudgetFile {
+    const value = readJsonFile<unknown>(this.budgetPath);
+    const errors = validateBudgetValue(value);
+    if (errors.length > 0) throw new Error(errors.join("; "));
+    return asBudgetFile(value);
+  }
+
+  writeBudget(budget: BudgetFile): void {
+    const errors = validateBudgetValue(budget);
+    if (errors.length > 0) throw new Error(errors.join("; "));
+    atomicWriteJsonSync(this.budgetPath, budget);
+  }
+
+  writeRunState(run: RunState): void {
+    atomicWriteJsonSync(this.runStatePath(run.id), run);
+  }
+
+  readRunState(runId: string): RunState {
+    return readJsonFile<RunState>(this.runStatePath(runId));
+  }
+
+  listRunIds(): string[] {
+    const runsDir = join(this.scrumDir, "runs");
+    if (!existsSync(runsDir)) return [];
+    return readdirSync(runsDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && existsSync(join(runsDir, entry.name, "run.json")))
+      .map((entry) => entry.name)
+      .sort();
+  }
+
+  latestRunId(): string | null {
+    const runs = this.listRunIds().map((id) => {
+      try {
+        return this.readRunState(id);
+      } catch {
+        return null;
+      }
+    }).filter((run): run is RunState => run !== null);
+    if (runs.length === 0) return null;
+    runs.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    return runs[runs.length - 1]?.id ?? null;
+  }
+
+  appendEvent(event: Omit<EventRecord, "ts" | "actor"> & { ts?: string }): EventRecord {
+    ensureDir(dirname(this.eventsPath));
+    this.repairEventsTail();
+    const record: EventRecord = {
+      ts: event.ts ?? nowIso(),
+      run: event.run,
+      task: event.task,
+      type: event.type,
+      actor: "runtime",
+      data: event.data,
+    };
+    const fd = openSync(this.eventsPath, "a", 0o644);
+    try {
+      writeSync(fd, `${JSON.stringify(record)}\n`);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    return record;
+  }
+
+  private repairEventsTail(): void {
+    if (!existsSync(this.eventsPath)) {
+      writeFileSync(this.eventsPath, "", { flag: "a" });
+      return;
+    }
+    const text = readFileSync(this.eventsPath, "utf8");
+    if (text === "" || text.endsWith("\n")) return;
+    const lastNewline = text.lastIndexOf("\n");
+    const tail = text.slice(lastNewline + 1);
+    try {
+      const parsed = JSON.parse(tail) as unknown;
+      if (typeof parsed === "object" && parsed !== null) {
+        writeFileSync(this.eventsPath, `${text}\n`);
+        return;
+      }
+    } catch {
+      // Truncate only an incomplete trailing record.
+    }
+    writeFileSync(this.eventsPath, text.slice(0, lastNewline + 1));
+  }
+
+  resolveBoardBrief(task: BoardTask): string {
+    const brief = task.brief;
+    if (brief.startsWith(".scrum/")) return join(this.root, brief);
+    return join(this.scrumDir, brief);
+  }
+
+  loadBrief(task: BoardTask, sprint: number): BriefMeta {
+    const path = this.resolveBoardBrief(task);
+    if (!existsSync(path)) throw new Error(`brief.md not found for task ${task.id}: ${toPosix(relative(this.root, path))}`);
+    const source = readFileSync(path, "utf8");
+    if (source.trim() === "") throw new Error(`brief.md is empty for task ${task.id}`);
+    const meta = parseBrief(source);
+    assertBriefMatches(meta, task.id, sprint);
+    return meta;
+  }
+
+  checkpointTask(runId: string, taskId: string, worktreeTaskDir: string): void {
+    const target = this.runCheckpointDir(runId, taskId);
+    rmSync(target, { recursive: true, force: true });
+    ensureDir(target);
+    for (const name of ["brief.md", "report.md", "handoff.md", "evidence", "question.md"]) {
+      const source = join(worktreeTaskDir, name);
+      if (existsSync(source)) {
+        cpSync(source, join(target, name), { recursive: true });
+      }
+    }
+  }
+
+  acquireRunLock(runId: string): void {
+    ensureDir(dirname(this.lockPath));
+    if (existsSync(this.lockPath)) {
+      let lock: LockFile | null = null;
+      try {
+        lock = JSON.parse(readFileSync(this.lockPath, "utf8")) as LockFile;
+      } catch {
+        throw new LockError(`lock file is unreadable: ${this.lockPath}`);
+      }
+      if (lock.hostname !== os.hostname()) {
+        throw new LockError(`run lock is held by another host: ${lock.hostname} (pid ${lock.pid}, run ${lock.runId})`);
+      }
+      if (processAlive(lock.pid)) {
+        throw new LockError(`another crew-loop process is active: pid ${lock.pid}, run ${lock.runId}`);
+      }
+      rmSync(this.lockPath, { force: true });
+    }
+    const lock: LockFile = {
+      runId,
+      pid: process.pid,
+      hostname: os.hostname(),
+      startedAt: nowIso(),
+      updatedAt: nowIso(),
+    };
+    try {
+      writeFileSync(this.lockPath, `${JSON.stringify(lock, null, 2)}\n`, { flag: "wx", mode: 0o644 });
+    } catch (error) {
+      throw new LockError(`cannot acquire run lock: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  heartbeatLock(runId: string): void {
+    if (!existsSync(this.lockPath)) return;
+    try {
+      const lock = JSON.parse(readFileSync(this.lockPath, "utf8")) as LockFile;
+      if (lock.runId !== runId || lock.pid !== process.pid) return;
+      lock.updatedAt = nowIso();
+      atomicWriteJsonSync(this.lockPath, lock);
+    } catch {
+      // A lock heartbeat is advisory; stale detection still uses pid liveness.
+    }
+  }
+
+  releaseLock(runId: string): void {
+    if (!existsSync(this.lockPath)) return;
+    try {
+      const lock = JSON.parse(readFileSync(this.lockPath, "utf8")) as LockFile;
+      if (lock.runId === runId && lock.pid === process.pid) rmSync(this.lockPath, { force: true });
+    } catch {
+      // Leave unreadable locks for explicit validation.
+    }
+  }
+
+  isLockLive(): boolean {
+    if (!existsSync(this.lockPath)) return false;
+    try {
+      const lock = JSON.parse(readFileSync(this.lockPath, "utf8")) as LockFile;
+      return lock.hostname === os.hostname() && processAlive(lock.pid);
+    } catch {
+      return false;
+    }
+  }
+
+  readLockRunId(): string | null {
+    if (!existsSync(this.lockPath)) return null;
+    try {
+      return (JSON.parse(readFileSync(this.lockPath, "utf8")) as LockFile).runId;
+    } catch {
+      return null;
+    }
+  }
+
+  updateBoardTask(board: BoardFile, taskId: string, patch: Partial<BoardTask>): BoardFile {
+    const index = board.tasks.findIndex((task) => task.id === taskId);
+    if (index < 0) throw new Error(`task ${taskId} not found in board.json`);
+    const current = board.tasks[index];
+    if (!current) throw new Error(`task ${taskId} not found in board.json`);
+    board.tasks[index] = { ...current, ...patch, updated_at: nowIso() };
+    board.updated_at = nowIso();
+    return board;
+  }
+
+  updateMap(state: StateFile, board: BoardFile): void {
+    const active = board.tasks.filter((task) => ACTIVE_TASK_STATUSES.has(task.status)).map((task) => task.id);
+    const links: string[] = [
+      `[state.json](state.json)`,
+      `[board.json](board.json)`,
+    ];
+    if (state.sprint !== null) {
+      const sprintRel = `sprints/${padSprint(state.sprint)}/sprint.md`;
+      if (existsSync(join(this.scrumDir, sprintRel))) links.push(`[sprint.md](${sprintRel})`);
+    }
+    const activeTask = board.tasks.find((task) => task.id === active[0]);
+    if (activeTask) {
+      const briefPath = this.resolveBoardBrief(activeTask);
+      if (existsSync(briefPath)) {
+        links.push(`[brief ${activeTask.id}](${toPosix(relative(this.scrumDir, briefPath))})`);
+      }
+    }
+    if (existsSync(join(this.root, "docs/quality/dod.md"))) links.push(`[DoD](../docs/quality/dod.md)`);
+    if (existsSync(join(this.root, "AGENTS.md"))) links.push(`[AGENTS.md](../AGENTS.md)`);
+    const snapshot = {
+      phase: state.phase,
+      sprint: state.sprint,
+      active_tasks: active,
+      active_run: state.active_run ?? null,
+    };
+    const lines = [
+      "# Карта проекта",
+      "",
+      `<!-- crew-loop:map ${JSON.stringify(snapshot)} -->`,
+      "",
+      "> **Context:** `status: active` · `updated: ${nowIso().slice(0, 10)}` · `owner: crew-loop` ·",
+      `> \`sprint: ${state.sprint === null ? "—" : padSprint(state.sprint)}\` · links: ${links.join(" · ")}`,
+      "",
+      "## Сейчас",
+      "",
+      `- Phase: ${state.phase}`,
+      `- Sprint: ${state.sprint === null ? "—" : padSprint(state.sprint)}`,
+      `- Next gate: runtime gate`,
+      `- Active tasks: ${active.length > 0 ? active.join(", ") : "—"}`,
+      `- Active run: ${state.active_run ?? "—"}`,
+      "",
+      "## Начни здесь",
+      "",
+      ...links.map((link, index) => `${index + 1}. ${link}`),
+      "",
+      "## Что не читать",
+      "",
+      "- `events.jsonl` как нарратив — только `tail`/`grep` по событию.",
+      "- Логи сессий и `/tmp` как источник истины.",
+      "",
+    ];
+    atomicWriteFileSync(this.mapPath, lines.join("\n"));
+  }
+
+  validateMap(state: StateFile, board: BoardFile): string[] {
+    const errors: string[] = [];
+    if (!existsSync(this.mapPath)) return ["README.md: .scrum/README.md not found"];
+    const text = readFileSync(this.mapPath, "utf8");
+    const active = board.tasks
+      .filter((task) => ACTIVE_TASK_STATUSES.has(task.status))
+      .map((task) => task.id)
+      .sort();
+    const marker = /<!--\s*crew-loop:map\s+(\{.*\})\s*-->/.exec(text);
+    if (marker?.[1]) {
+      try {
+        const snap = JSON.parse(marker[1]) as { phase?: string; sprint?: number | null; active_tasks?: string[] };
+        if (snap.phase !== state.phase) errors.push(`README.md: phase ${String(snap.phase)} != state ${state.phase}`);
+        if ((snap.sprint ?? null) !== state.sprint) {
+          errors.push(`README.md: sprint ${String(snap.sprint)} != state ${String(state.sprint)}`);
+        }
+        const mapActive = [...(snap.active_tasks ?? [])].sort();
+        if (JSON.stringify(mapActive) !== JSON.stringify(active)) {
+          errors.push(`README.md: active tasks ${mapActive.join(",") || "—"} != board ${active.join(",") || "—"}`);
+        }
+      } catch {
+        errors.push("README.md: invalid crew-loop map marker");
+      }
+    } else {
+      const phase = /^- Phase:\s*(.+)$/m.exec(text)?.[1]?.trim();
+      const sprintRaw = /^- Sprint:\s*(.+)$/m.exec(text)?.[1]?.trim();
+      const activeRaw = /^- Active tasks:\s*(.+)$/m.exec(text)?.[1]?.trim() ?? "";
+      if (phase !== state.phase) errors.push(`README.md: phase ${phase ?? "missing"} != state ${state.phase}`);
+      const sprintText = state.sprint === null ? "—" : padSprint(state.sprint);
+      const normalizedSprint = sprintRaw === "—" || sprintRaw === "-" ? "—" : sprintRaw;
+      if (normalizedSprint !== sprintText && String(state.sprint) !== sprintRaw) {
+        errors.push(`README.md: sprint ${sprintRaw ?? "missing"} != state ${sprintText}`);
+      }
+      const mapActive = activeRaw === "—" || activeRaw === "-" || activeRaw === ""
+        ? []
+        : activeRaw.split(",").map((entry) => entry.trim()).filter(Boolean).sort();
+      if (JSON.stringify(mapActive) !== JSON.stringify(active)) {
+        errors.push(`README.md: active tasks ${mapActive.join(",") || "—"} != board ${active.join(",") || "—"}`);
+      }
+    }
+    const linkRegex = /\[[^\]]*\]\(([^)]+)\)/g;
+    let match: RegExpExecArray | null;
+    while ((match = linkRegex.exec(text)) !== null) {
+      const target = (match[1] ?? "").trim().split("#")[0] ?? "";
+      if (target === "" || /^(https?:|mailto:)/.test(target)) continue;
+      const resolved = resolve(this.scrumDir, target);
+      if (!resolved.startsWith(this.root + sep) && resolved !== this.root) {
+        errors.push(`README.md: link escapes repository: ${target}`);
+      } else if (!existsSync(resolved)) {
+        errors.push(`README.md: broken link: ${target}`);
+      }
+    }
+    return errors;
+  }
+
+  validateControlFiles(): string[] {
+    const errors: string[] = [];
+    for (const [name, path] of [
+      ["state.json", this.statePath],
+      ["board.json", this.boardPath],
+    ] as const) {
+      if (!existsSync(path)) errors.push(`${name}: file not found`);
+    }
+    if (existsSync(this.statePath)) {
+      try {
+        errors.push(...validateStateValue(JSON.parse(readFileSync(this.statePath, "utf8"))));
+      } catch (error) {
+        errors.push(`state.json: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    if (existsSync(this.boardPath)) {
+      try {
+        errors.push(...validateBoardValue(JSON.parse(readFileSync(this.boardPath, "utf8"))));
+      } catch (error) {
+        errors.push(`board.json: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    if (existsSync(this.budgetPath)) {
+      try {
+        errors.push(...validateBudgetValue(JSON.parse(readFileSync(this.budgetPath, "utf8"))));
+      } catch (error) {
+        errors.push(`budget.json: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    if (existsSync(this.eventsPath)) {
+      errors.push(...validateEventsText(readFileSync(this.eventsPath, "utf8")));
+    }
+    return errors;
+  }
+
+  writeBudgetFromRun(run: RunState, config: LoopConfig): void {
+    const existing = existsSync(this.budgetPath) ? this.readBudget() : null;
+    const budget: BudgetFile = {
+      schema: 1,
+      updated_at: nowIso(),
+      sprint_limit_usd: existing?.sprint_limit_usd ?? null,
+      sprint_limit_tokens: existing?.sprint_limit_tokens ?? null,
+      spent_usd: run.usage.costUsd ?? 0,
+      spent_tokens: run.usage.tokens ?? 0,
+      by_role: existing?.by_role ?? {},
+      by_task: Object.fromEntries(
+        Object.entries(run.usage.byTask).map(([task, usage]) => [task, { tokens: usage.tokens, cost_usd: usage.costUsd }]),
+      ),
+      policy: {
+        soft_stop_at: 0.7,
+        finish_only_at: config.limits.pauseAtBudgetRatio,
+        hard_stop_at: 1,
+      },
+      run: run.id,
+      usage_missing: run.usage.usageMissing,
+    };
+    this.writeBudget(budget);
+  }
+
+  initControlFiles(): string[] {
+    const created: string[] = [];
+    ensureDir(this.scrumDir);
+    if (!existsSync(this.statePath)) {
+      this.writeState({
+        schema: 1,
+        phase: "INIT",
+        sprint: null,
+        cycle: 0,
+        updated_at: nowIso(),
+        stop: false,
+        human_gate: null,
+        notes: "Создано crew-loop init. Продукт и спринт ещё не выбраны.",
+        active_run: null,
+        last_run: null,
+      });
+      created.push(".scrum/state.json");
+    }
+    if (!existsSync(this.boardPath)) {
+      this.writeBoard({ schema: 1, updated_at: nowIso(), tasks: [] });
+      created.push(".scrum/board.json");
+    }
+    if (!existsSync(this.eventsPath)) {
+      mkdirSync(dirname(this.eventsPath), { recursive: true });
+      writeFileSync(this.eventsPath, "");
+      created.push(".scrum/events.jsonl");
+    }
+    if (!existsSync(this.budgetPath)) {
+      this.writeBudget({
+        schema: 1,
+        updated_at: nowIso(),
+        sprint_limit_usd: null,
+        sprint_limit_tokens: null,
+        spent_usd: 0,
+        spent_tokens: 0,
+        by_role: {},
+        policy: { soft_stop_at: 0.7, finish_only_at: 0.9, hard_stop_at: 1 },
+      });
+      created.push(".scrum/budget.json");
+    }
+    return created;
+  }
+}

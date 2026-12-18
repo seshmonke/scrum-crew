@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "commands": {
+    "verify": "pnpm verify",
+    "verifyT0": "pnpm typecheck",
+    "setup": ["pnpm install --frozen-lockfile"],
+    "redProbe": "pnpm exec vitest run {files}"
+  },
+  "limits": {
+    "maxAttempts": 3,
+    "maxReviewRounds": 3,
+    "maxTaskMinutes": 60,
+    "commandTimeoutMinutes": 30,
+    "maxTaskTokens": null,
+    "maxRunTokens": null,
+    "maxTaskCostUsd": null,
+    "maxRunCostUsd": null,
+    "pauseAtBudgetRatio": 0.9,
+    "maxCiRedCycles": 2
+  },
+  "wip": {
+    "limit": 1,
+    "ceiling": 2
+  },
+  "onLimit": "pause",
+  "agent": {
+    "adapter": "opencode",
+    "opencode": {
+      "binary": "opencode",
+      "mode": "run",
+      "workerAgent": "scrum-worker",
+      "reviewerAgent": "scrum-reviewer",
+      "securityReviewerAgent": "scrum-security-reviewer",
+      "workerModel": null,
+      "reviewerModel": null,
+      "securityReviewerModel": null
+    },
+    "fake": {
+      "scenarioFile": null
+    }
+  },
+  "git": {
+    "baseBranch": "main",
+    "branchPrefix": "task/",
+    "worktreeDir": ".worktrees",
+    "remote": "origin"
+  },
+  "github": {
+    "enabled": true,
+    "binary": "gh",
+    "mergeStrategy": "squash",
+    "waitChecks": true,
+    "checkTimeoutMinutes": 30,
+    "checkPollSeconds": 10,
+    "reviewedLabel": "reviewed"
+  },
+  "openspec": {
+    "enabled": "auto",
+    "binary": "openspec"
+  },
+  "gates": {
+    "maxPrAdditions": 1200,
+    "sizeExemptPaths": ["docs/**", ".scrum/sprints/**"],
+    "protectedPaths": [
+      ".scrum/state.json",
+      ".scrum/board.json",
+      ".scrum/events.jsonl",
+      ".scrum/budget.json",
+      ".scrum/README.md",
+      ".scrum/loop.json",
+      ".scrum/STOP",
+      ".scrum/locks/**",
+      ".scrum/runs/**",
+      ".scrum/reviews/**",
+      ".scrum/questions/**",
+      ".scrum/approvals/**",
+      ".scrum/sprints/**/tasks/**/question.md",
+      "openspec/specs/**",
+      ".opencode/agents/**",
+      ".opencode/skills/**",
+      ".env",
+      ".env.*",
+      "**/.env",
+      "**/.env.*",
+      "**/*.pem",
+      "**/id_rsa"
+    ],
+    "testPathPatterns": [
+      "**/*.test.*",
+      "**/*.spec.*",
+      "test/**",
+      "tests/**",
+      "**/__tests__/**"
+    ],
+    "redEvidenceTiers": ["T1", "T2"],
+    "securityReviewTiers": ["T2"],
+    "redProbeExpectedPattern": null
+  }
+}

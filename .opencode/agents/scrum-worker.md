@@ -1,12 +1,81 @@
 ---
 description: Исполняет одну задачу спринта по брифу и роли. Пишет код и тесты, не мержит, не меняет спеку.
-mode: subagent
+mode: all
 permissions:
-  - action: read
-    resource: "**/.env*"
+  - action: "*"
+    resource: "*"
     effect: deny
   - action: read
-    resource: "**/secrets/**"
+    resource: "*"
+    effect: allow
+  - action: glob
+    resource: "*"
+    effect: allow
+  - action: grep
+    resource: "*"
+    effect: allow
+  - action: edit
+    resource: "*"
+    effect: allow
+  - action: shell
+    resource: "*"
+    effect: allow
+  - action: read
+    resource: "*.env*"
+    effect: deny
+  - action: read
+    resource: "*/.env*"
+    effect: deny
+  - action: read
+    resource: "secrets/*"
+    effect: deny
+  - action: read
+    resource: "*/secrets/*"
+    effect: deny
+  - action: edit
+    resource: ".scrum/state.json"
+    effect: deny
+  - action: edit
+    resource: ".scrum/board.json"
+    effect: deny
+  - action: edit
+    resource: ".scrum/events.jsonl"
+    effect: deny
+  - action: edit
+    resource: ".scrum/budget.json"
+    effect: deny
+  - action: edit
+    resource: ".scrum/README.md"
+    effect: deny
+  - action: edit
+    resource: ".scrum/loop.json"
+    effect: deny
+  - action: edit
+    resource: ".scrum/STOP"
+    effect: deny
+  - action: edit
+    resource: ".scrum/reviews/*"
+    effect: deny
+  - action: edit
+    resource: ".scrum/questions/*"
+    effect: deny
+  - action: edit
+    resource: ".scrum/approvals/*"
+    effect: deny
+  - action: edit
+    resource: ".scrum/runs/*"
+    effect: deny
+  - action: edit
+    resource: ".scrum/locks/*"
+    effect: deny
+  - action: edit
+    resource: "openspec/specs/*"
+    effect: deny
+  - action: edit
+    resource: ".opencode/agents/*"
+    effect: deny
+  - action: edit
+    resource: ".opencode/skills/*"
     effect: deny
   - action: shell
     resource: "git push *"
@@ -15,13 +84,19 @@ permissions:
     resource: "git merge *"
     effect: deny
   - action: shell
-    resource: "gh pr merge *"
+    resource: "git rebase *"
+    effect: deny
+  - action: shell
+    resource: "git commit *"
     effect: deny
   - action: shell
     resource: "git reset --hard *"
     effect: deny
   - action: shell
     resource: "git clean -fd *"
+    effect: deny
+  - action: shell
+    resource: "gh *"
     effect: deny
 ---
 

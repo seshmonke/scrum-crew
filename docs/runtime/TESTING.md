@@ -1,0 +1,174 @@
+# Тестирование
+
+Все тесты запускаются без сети, без реального OpenCode и без реального `gh`.
+Используются встроенный `node:test`, временные git-репозитории, fake-адаптер
+и локальный bare-origin.
+
+## Команды
+
+```bash
+cd .opencode/skills/scrum-crew/runtime
+node --test test/
+npm install            # только devDependencies: typescript, @types/node
+npm run typecheck      # tsc --noEmit
+npm run test:coverage
+```
+
+`test:coverage` включает строковое покрытие ядра:
+
+- `src/config.ts`
+- `src/gates.ts`
+- `src/machine.ts`
+- `src/frontmatter.ts`
+- `src/schemas.ts`
+
+Порог — 80% строк (`--test-coverage-lines=80`). Текущее покрытие ядра выше
+90% строк.
+
+Node 26 исполняет `.ts` нативно, поэтому сборка не нужна. `tsconfig.json`
+используется только для редактора и `tsc --noEmit`.
+
+## Fake-адаптер
+
+Включается в `.scrum/loop.json`:
+
+```json
+{
+  "agent": {
+    "adapter": "fake",
+    "fake": { "scenarioFile": "scenario.json" }
+  }
+}
+```
+
+Путь к сценарию разрешается относительно корня проекта. Сценарий — JSON:
+
+```json
+{
+  "steps": {
+    "worker:1": {
+      "writes": [
+        { "path": "src/answer.mjs", "content": "export const answer = () => 42;\n" },
+        { "path": "{{taskDir}}/report.md", "content": "# Report\n" }
+      ],
+      "exitCode": 0,
+      "usage": { "tokens": 100, "costUsd": 0.01 }
+    },
+    "reviewer:1": {
+      "writes": [
+        {
+          "path": "{{reviewPath}}",
+          "content": "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nblocking: []\n---\n\n# Review\n"
+        }
+      ],
+      "exitCode": 0,
+      "usage": { "tokens": 50, "costUsd": 0.005 }
+    },
+    "security:1": {
+      "writes": [
+        {
+          "path": "{{securityReviewPath}}",
+          "content": "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-security-reviewer\"\nblocking: []\n---\n"
+        }
+      ]
+    }
+  }
+}
+```
+
+Ключи шагов:
+
+- `worker:<attempt>` — обычный запуск worker;
+- `worker:<attempt>-answer` — продолжение после ответа на вопрос;
+- `reviewer:<round>` — основной reviewer;
+- `security:<round>` — security-reviewer для T2.
+
+Поля действия:
+
+| Поле | Значение |
+|---|---|
+| `writes` | массив `{ path, content }`; пути только внутри worktree |
+| `exitCode` | код возврата, по умолчанию 0 |
+| `usage` | `{ tokens, costUsd }` или `null`/отсутствует |
+| `killOnce` | один раз убить процесс SIGKILL и записать маркер в лог-каталог |
+| `sleepMs` | задержка с проверкой STOP |
+| `stderr` | текст в stderr-лог |
+| `error` | вернуть ошибку адаптера |
+
+Плейсхолдеры подставляются в `path` и `content`: `{{taskDir}}`,
+`{{reviewPath}}`, `{{securityReviewPath}}`, `{{task}}`, `{{sprint}}`,
+`{{round}}`, `{{attempt}}`, `{{role}}`.
+
+`{{reviewPath}}` даёт `.scrum/reviews/NN-<task>-r<round>.md`;
+`{{securityReviewPath}}` — `.scrum/reviews/NN-<task>-security-r<round>.md`.
+
+## Fixture-проект
+
+`runtime/examples/fixture/` содержит минимальный проект:
+
+- `.scrum/loop.json` с fake-адаптером, `node verify.mjs` и
+  `node --test {files}`;
+- `board.json` с задачей `01.1`, `sprint.md`, `brief.md` (T1, owns `src/` и
+  `tests/`), карту `.scrum/README.md`;
+- stub-файлы скилла и агентов для проверки наличия;
+- `scenario.json` happy path;
+- `verify.mjs`, который проверяет `src/answer.mjs` и запускает тест.
+
+Fixture не содержит `.git`: тесты копируют его во временный каталог и
+выполняют `git init -b main`, `git add -A`, `git commit`. Для ручного
+прогона:
+
+```bash
+tmp=$(mktemp -d)
+cp -R .opencode/skills/scrum-crew/runtime/examples/fixture "$tmp/project"
+cd "$tmp/project"
+git init -b main && git config user.name Test && git config user.email test@example.com
+git add -A && git commit -m fixture
+node /path/to/scrum-crew/.opencode/skills/scrum-crew/runtime/src/cli.ts validate
+node /path/to/scrum-crew/.opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint 1 --dry-run
+```
+
+## Покрытие сценариев
+
+Интеграционные тесты (`test/integration.test.ts`) на временном git и
+fake-адаптере:
+
+- `validate` и `--dry-run` без сайд-эффектов;
+- happy path: worker → RED-проба → verify → review → local squash-merge;
+- `REQUEST_CHANGES` → fix → `APPROVE` (два раунда ревью);
+- verify fail → три попытки → пауза;
+- падение worker (`killOnce`) → `resume` без новой попытки;
+- превышение бюджета токенов → exit 6;
+- вопрос worker'а → `answer` → продолжение;
+- human gate → `approve` → продолжение;
+- `onLimit: "defer"`;
+- T2 с security-reviewer;
+- невалидный review frontmatter → fail closed;
+- RED-проба, которая не падает на базовом коммите;
+- `init` без перезаписи;
+- мягкий `stop` и аварийный `.scrum/STOP`;
+- PR-режим с fake `gh`, push в bare-origin, checks, squash-merge.
+
+Юнит-тесты:
+
+- `config.test.ts` — дефолты, ошибки, merge, неизвестные ключи, hash;
+- `frontmatter.test.ts` — разбор и валидация brief/review;
+- `gates.test.ts` — owns, protected, размер, артефакты, evidence;
+- `machine.test.ts` — таблица переходов состояний;
+- `schemas.test.ts` — схемы state/board/budget/events;
+- `store.test.ts` — атомарность, lock, карта, события, чекпоинты.
+
+## Что не покрыто автоматически
+
+- Живой вызов модели через OpenCode и реальный формат usage из
+  `opencode session export`. Формат зафиксирован по OpenAPI; адаптер
+  разбирает `cost`/`tokens` рекурсивно и при отсутствии usage пишет
+  предупреждение.
+- Реальный GitHub API и `gh`: проверяется только fake-скрипт с теми же
+  аргументами.
+- Windows-пути и `taskkill`: код содержит ветку для Windows, тесты идут на
+  Linux.
+- Реальный сетевой таймаут OpenCode-сервера. Таймаут процесса и остановка
+  группы процессов проверяются через fake `sleepMs`.
+
+Перед реальным запуском выполните `crew-loop validate` на целевом проекте.

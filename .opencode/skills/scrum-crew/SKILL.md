@@ -23,6 +23,13 @@ description: Ведёт веб-разработку по Scrum командой 
 
 Пока Init не закрыт, спринт не начинается.
 
+## Рантайм
+
+Если в проекте есть `.scrum/loop.json`, контрольный цикл исполняет
+`crew-loop` из `.opencode/skills/scrum-crew/runtime/`. Не вести цикл вручную
+параллельно с активным рантайм-раном. Документация — `docs/runtime/`
+репозитория scrum-crew. Без `loop.json` режимы ниже работают как раньше.
+
 ## 0. Init
 
 Стадия 0, не спринт. Подробно — `references/init.md`.
@@ -272,4 +279,5 @@ failure-modes, audit.
 повторяющиеся мотивы по корпусу текстов.
 `assets/`: context, brief, report, sprint, daily, review, retro, handoff,
 pr, audit; `task` — deprecated stub.
+`runtime/`: детерминированный рантайм контрольного цикла `crew-loop`.
 `VERSION`: установленная версия скилла.

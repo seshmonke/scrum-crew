@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "updated_at": "2026-12-18T00:00:00Z",
+  "tasks": [
+    {
+      "id": "01.1",
+      "title": "Add answer module",
+      "status": "ready",
+      "sprint": 1,
+      "owner": null,
+      "brief": "sprints/01/tasks/01.1/brief.md",
+      "depends_on": [],
+      "pr": null,
+      "branch": null,
+      "reason": null
+    }
+  ]
+}

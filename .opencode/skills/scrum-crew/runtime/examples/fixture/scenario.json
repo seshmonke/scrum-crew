@@ -1,0 +1,46 @@
+{
+  "steps": {
+    "worker:1": {
+      "writes": [
+        {
+          "path": "src/answer.mjs",
+          "content": "export function answer() {\n  return 42;\n}\n"
+        },
+        {
+          "path": "tests/answer.test.mjs",
+          "content": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { answer } from \"../src/answer.mjs\";\n\ntest(\"answer is 42\", () => {\n  assert.equal(answer(), 42);\n});\n"
+        },
+        {
+          "path": "{{taskDir}}/report.md",
+          "content": "# Report\n\nAdded the answer module and a test. Verify passed locally.\n"
+        },
+        {
+          "path": "{{taskDir}}/handoff.md",
+          "content": "# Handoff\n\nNo follow-up needed.\n"
+        },
+        {
+          "path": "{{taskDir}}/evidence/worker.txt",
+          "content": "worker evidence: answer implemented\n"
+        }
+      ],
+      "exitCode": 0,
+      "usage": {
+        "tokens": 100,
+        "costUsd": 0.01
+      }
+    },
+    "reviewer:1": {
+      "writes": [
+        {
+          "path": "{{reviewPath}}",
+          "content": "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nblocking: []\n---\n\n# Review\n\nAC verified. RED probe failed on base and verify passed.\n"
+        }
+      ],
+      "exitCode": 0,
+      "usage": {
+        "tokens": 50,
+        "costUsd": 0.005
+      }
+    }
+  }
+}

@@ -1,5 +1,45 @@
 # Changelog
 
+## v0.7.0 — 2026-12-18
+
+- **Рантайм `crew-loop`:** детерминированный контрольный цикл на TypeScript
+  в `.opencode/skills/scrum-crew/runtime/`. Node 26+, нативное исполнение
+  `.ts`, ноль runtime-зависимостей.
+- **CLI:** `init`, `validate`, `run --dry-run`, `status`, `resume`, `stop`,
+  `answer`, `approve`; exit codes 0–7.
+- **Конфиг `.scrum/loop.json`:** команды гейтов, лимиты, бюджет, WIP,
+  адаптер OpenCode, git/GitHub, OpenSpec, owns/защищённые пути/RED-проба.
+- **Машина состояний:** READY → PREPARING → WORKING → VERIFYING →
+  REVIEWING → MERGING → DONE; FIXING, BLOCKED, DEFERRED, PAUSED, ESCALATED.
+- **Гейты кодом:** непустой diff, `owns:`, защищённые пути, артефакты,
+  лимит размера PR, RED-проба во временном worktree, `verify`, строгий
+  YAML frontmatter ревью, security-review для T2.
+- **Merge train:** rebase/merge base, повторный verify, push, PR, метка
+  `reviewed` только при APPROVE, ожидание checks, squash-merge, локальный
+  режим без GitHub, без force push.
+- **Durable и crash-safe:** атомарные записи, append-only `events.jsonl`,
+  lock с PID, `resume`, чекпоинты артефактов, идемпотентные PR/merge.
+- **Безопасность:** агенты в `mode: all`, permissions по принципу
+  «последнее совпавшее», запрет `external_directory`, запись только review
+  для ревьюеров, очистка GitHub-токенов у дочерних процессов, STOP на
+  каждом шаге.
+- **Вопросы и human gates:** `.scrum/questions/NN.md`, `question.md`,
+  `.scrum/approvals/<task>.json`, автоматическое продолжение после
+  `answer`/`approve`.
+- **Документация:** 10 файлов в `docs/runtime/` — README, ARCHITECTURE,
+  CONTRACTS, CLI, CONFIG, OPERATIONS, SECURITY, TESTING, MIGRATION,
+  DECISIONS.
+- **Тесты:** `node:test` без сети и реальных OpenCode/gh; 48 unit и
+  интеграционных сценариев на fixture с fake-адаптером; покрытие ядра
+  ≥ 80% строк; `tsc --noEmit`.
+- **Скилл:** короткая отсылка к рантайму при наличии `.scrum/loop.json`;
+  ручной режим и references не изменены. Установщики копируют runtime
+  вместе с `.opencode/`.
+- Migration: для включения рантайма выполнить `crew-loop init`, заполнить
+  `.scrum/loop.json` и добавить YAML frontmatter в brief'ы. Ручной режим без
+  `loop.json` продолжает работать без изменений. Подробно —
+  `docs/runtime/MIGRATION.md`.
+
 ## v0.6.1 — 2026-11-28
 
 - **Голос и мотив разделены:** голос — инвариант, центральный образ —

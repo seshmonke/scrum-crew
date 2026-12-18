@@ -1,18 +1,51 @@
 ---
 description: Ревьюит PR против спеки и AC. Не правит код, не мержит. Другая роль и, желательно, другая модель, чем у автора.
-mode: subagent
+mode: all
 permissions:
-  - action: edit
+  - action: "*"
     resource: "*"
     effect: deny
+  - action: read
+    resource: "*"
+    effect: allow
+  - action: glob
+    resource: "*"
+    effect: allow
+  - action: grep
+    resource: "*"
+    effect: allow
+  - action: edit
+    resource: ".scrum/reviews/*"
+    effect: allow
   - action: shell
-    resource: "git push *"
+    resource: "git diff *"
+    effect: allow
+  - action: shell
+    resource: "git status *"
+    effect: allow
+  - action: shell
+    resource: "git log *"
+    effect: allow
+  - action: shell
+    resource: "git show *"
+    effect: allow
+  - action: shell
+    resource: "git rev-parse *"
+    effect: allow
+  - action: shell
+    resource: "git merge-base *"
+    effect: allow
+  - action: read
+    resource: "*.env*"
     effect: deny
-  - action: shell
-    resource: "git merge *"
+  - action: read
+    resource: "*/.env*"
     effect: deny
-  - action: shell
-    resource: "gh pr merge *"
+  - action: read
+    resource: "secrets/*"
+    effect: deny
+  - action: read
+    resource: "*/secrets/*"
     effect: deny
 ---
 

@@ -1,0 +1,22 @@
+{
+  "name": "crew-loop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deterministic control-loop runtime for scrum-crew",
+  "type": "module",
+  "bin": {
+    "crew-loop": "./src/cli.ts"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include='src/config.ts' --test-coverage-include='src/gates.ts' --test-coverage-include='src/machine.ts' --test-coverage-include='src/frontmatter.ts' --test-coverage-include='src/schemas.ts' --test-coverage-lines=80 test/",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "typescript": "^5.8.0"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "commands": {
+    "verify": "node verify.mjs",
+    "verifyT0": null,
+    "setup": [],
+    "redProbe": "node --test {files}"
+  },
+  "limits": {
+    "maxAttempts": 3,
+    "maxReviewRounds": 3,
+    "maxTaskMinutes": 10,
+    "commandTimeoutMinutes": 2,
+    "maxTaskTokens": null,
+    "maxRunTokens": null,
+    "maxTaskCostUsd": null,
+    "maxRunCostUsd": null,
+    "pauseAtBudgetRatio": 0.9,
+    "maxCiRedCycles": 2
+  },
+  "agent": {
+    "adapter": "fake",
+    "opencode": {
+      "binary": "opencode",
+      "mode": "run",
+      "workerAgent": "scrum-worker",
+      "reviewerAgent": "scrum-reviewer",
+      "securityReviewerAgent": "scrum-security-reviewer"
+    },
+    "fake": {
+      "scenarioFile": "scenario.json"
+    }
+  },
+  "git": {
+    "baseBranch": "main",
+    "branchPrefix": "task/",
+    "worktreeDir": ".worktrees",
+    "remote": null
+  },
+  "github": {
+    "enabled": false
+  },
+  "openspec": {
+    "enabled": false
+  }
+}
