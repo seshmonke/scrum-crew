@@ -58,8 +58,6 @@ function hostAllowed(header: string | undefined): boolean {
   if (!header) return false;
   let host = header.trim().toLowerCase();
   if (!host) return false;
-  const bracket = /^(\[[^\]]+\])(?::(\d+))?$/.exec(host);
-  if (bracket) return bracket[1] === "[::1]";
   const colon = host.lastIndexOf(":");
   if (colon !== -1 && /^\d+$/.test(host.slice(colon + 1))) host = host.slice(0, colon);
   return host === "localhost" || host === "127.0.0.1";

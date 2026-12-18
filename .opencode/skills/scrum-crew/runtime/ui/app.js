@@ -449,10 +449,8 @@ function fillHumanNote(snapshot) {
   note.hidden = false;
   switch (pause.reason) {
     case "question":
-      appendLine("Ответьте на вопрос в терминале и продолжите цикл:");
+      appendLine("Ответьте на вопрос в терминале — цикл продолжится сам:");
       appendCodeLine(note, `crew-loop answer ${pause.questionId || "<id>"} --text "ваш ответ"`);
-      appendLine("затем:");
-      appendCodeLine(note, "crew-loop resume");
       break;
     case "human_gate":
       appendLine("Подтвердите гейты в терминале:");
@@ -549,7 +547,7 @@ function renderInspector(snapshot) {
     }
   }
 
-  if (run?.lastError && selectedRole === "runtime") {
+  if (run?.lastError) {
     els.inspectorErrorWrap.hidden = false;
     els.inspectorError.textContent = run.lastError;
   }
@@ -608,6 +606,7 @@ function render(snapshot, options = {}) {
   renderBubbles(snapshot);
   renderFeed(snapshot);
   renderEmpty(snapshot);
+  if (options.resync) scene.resetTransitions();
   scene.setSnapshot(snapshot);
   for (const event of options.animateEvents || []) {
     scene.handleEvent(event);
@@ -712,7 +711,7 @@ async function poll(reason) {
     failures = 0;
     lastOkAt = new Date();
     els.connectionBanner.hidden = true;
-    render(snapshot, { animateEvents: resync ? [] : newEvents });
+    render(snapshot, { animateEvents: resync ? [] : newEvents, resync });
     if (reason === "resync") nextDelay = 0;
   } catch {
     failures += 1;

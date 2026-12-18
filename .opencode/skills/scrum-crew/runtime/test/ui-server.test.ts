@@ -106,6 +106,8 @@ test("ui server rejects POST, unknown paths, traversal and foreign Host headers"
     assert.equal(foreign.status, 421);
     const foreignGet = await rawRequest(server.port, "/", { headers: { Host: "evil.test" } });
     assert.equal(foreignGet.status, 421);
+    const ipv6 = await rawRequest(server.port, "/api/snapshot", { headers: { Host: `[::1]:${server.port}` } });
+    assert.equal(ipv6.status, 421);
 
     const localhost = await rawRequest(server.port, "/api/snapshot", { headers: { Host: `localhost:${server.port}` } });
     assert.equal(localhost.status, 200);
@@ -153,6 +155,37 @@ test("ui server degrades on malformed state and never writes to .scrum", async (
     assert.ok(snapshot.warnings.some((warning) => warning.includes("state.json")));
     await rawRequest(server.port, "/api/snapshot", { method: "POST" });
     assert.deepEqual(snapshotTree(root), before);
+  } finally {
+    await server.close();
+  }
+});
+
+test("ui server returns 200 with a warning for a malformed active run.json", async () => {
+  const root = emptyProject();
+  writeFileSync(
+    join(root, ".scrum", "state.json"),
+    JSON.stringify({
+      schema: 1,
+      phase: "BUILDING",
+      sprint: 1,
+      cycle: 1,
+      updated_at: "2026-12-18T00:00:00Z",
+      stop: false,
+      human_gate: null,
+      notes: "",
+      active_run: "run-1",
+      last_run: "run-1",
+    }),
+  );
+  mkdirSync(join(root, ".scrum", "runs", "run-1"), { recursive: true });
+  writeFileSync(join(root, ".scrum", "runs", "run-1", "run.json"), "{}");
+  const server = await startUiServer({ root, port: 0 });
+  try {
+    const res = await rawRequest(server.port, "/api/snapshot");
+    assert.equal(res.status, 200);
+    const snapshot = JSON.parse(res.body) as { mode: string; warnings: string[] };
+    assert.equal(snapshot.mode, "empty");
+    assert.ok(snapshot.warnings.some((warning) => warning.includes("активного запуска")));
   } finally {
     await server.close();
   }

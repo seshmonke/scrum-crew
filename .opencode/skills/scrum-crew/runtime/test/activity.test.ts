@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentLogName, normalizeToolEvent, sanitizeLine, summarizeActivity } from "../src/activity.ts";
+import { agentLogName, normalizeToolEvent, redactText, sanitizeLine, summarizeActivity } from "../src/activity.ts";
 import { completeLines, readTailText } from "../src/tail.ts";
 
 function toolLine(tool: string, input: Record<string, unknown>, extra: Record<string, unknown> = {}): string {
@@ -42,6 +42,16 @@ test("normalizeToolEvent maps tool calls to short Russian labels and safe target
     ok: true,
   });
   assert.equal(JSON.stringify(bash).includes("secret"), false);
+
+  const cd = normalizeToolEvent(toolLine("bash", { command: "cd /repo/.worktrees/01.1-slug && npm test" }), opts);
+  assert.equal(cd?.target, "cd .");
+  const script = normalizeToolEvent(toolLine("bash", { command: "node /repo/tools/x.js --flag" }), opts);
+  assert.equal(script?.target, "node tools/x.js");
+  const outsideCommand = normalizeToolEvent(toolLine("bash", { command: "cat /home/alice/notes.txt" }), opts);
+  assert.equal(outsideCommand?.target, "cat notes.txt");
+  const quotedCommand = normalizeToolEvent(toolLine("bash", { command: 'python3 "/home/alice/secret/run.py"' }), opts);
+  assert.equal(quotedCommand?.target, "python3 run.py");
+  assert.equal(JSON.stringify([cd, script, outsideCommand, quotedCommand]).includes("/home/alice"), false);
 
   const read = normalizeToolEvent(toolLine("read", { filePath: "/repo/.worktrees/01.1-slug/src/ui.ts" }), opts);
   assert.equal(read?.label, "читает");
@@ -114,6 +124,30 @@ test("summarizeActivity keeps the last five complete tool actions in order", () 
   assert.deepEqual(empty, { available: false, current: null, recent: [] });
 });
 
+test("redactText scrubs absolute paths, credentials and secret-looking values", () => {
+  const raw =
+    "\u001b[31mworktree /home/alice/app/.worktrees/01.1-x is broken; " +
+    "TOKEN=supersecret; cat /etc/passwd; see https://user:pass@example.com/x; Bearer abc.def\n\t";
+  const out = redactText(raw, {
+    worktree: "/home/alice/app/.worktrees/01.1-x",
+    root: "/home/alice/app",
+    maxLength: 400,
+  });
+  assert.equal(out.includes("/home/alice"), false);
+  assert.equal(out.includes("supersecret"), false);
+  assert.equal(out.includes("/etc/passwd"), false);
+  assert.equal(out.includes("user:pass"), false);
+  assert.equal(out.includes("abc.def"), false);
+  assert.match(out, /<worktree>/);
+  assert.match(out, /TOKEN=\*\*\*/);
+  assert.match(out, /…\/passwd/);
+  assert.match(out, /https:\/\/\*\*\*@example\.com/);
+  assert.match(out, /Bearer \*\*\*/);
+  assert.equal(out.includes("\n"), false);
+  assert.equal(out.includes("\u001b"), false);
+  assert.ok(redactText("x".repeat(300), { maxLength: 20 }).length <= 20);
+});
+
 test("sanitizeLine strips control characters and truncates cleanly", () => {
   assert.equal(sanitizeLine("  a \u001b[31mred\u001b[0m\n\tb  ", 80), "a red b");
   const cut = sanitizeLine("абвгдеёжзийклмнопрстуфхцчшщъыьэюя", 10);
@@ -128,11 +162,12 @@ test("readTailText returns the file tail and completeLines drops partial lines",
   const tail = readTailText(path, 30);
   assert.ok(tail);
   assert.ok(tail.text.length <= 30);
-  const lines = completeLines(tail.text);
-  assert.ok(lines.length >= 1);
-  assert.equal(lines.at(-1), "line-b");
-  assert.equal(lines.some((line) => line === "partial"), false);
+  assert.equal(tail.text.startsWith("x"), false);
+  assert.deepEqual(completeLines(tail.text), ["line-a", "line-b"]);
   appendFileSync(path, "-done\n");
+  const aligned = join(dir, "aligned.txt");
+  writeFileSync(aligned, "aa\nbb\ncc\n");
+  assert.equal(readTailText(aligned, 6)?.text, "bb\ncc\n");
   assert.equal(readTailText(join(dir, "missing.jsonl")), null);
 });
 

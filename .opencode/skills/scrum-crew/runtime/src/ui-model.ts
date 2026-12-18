@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { agentLogName, sanitizeLine, summarizeActivity } from "./activity.ts";
+import { agentLogName, redactText, sanitizeLine, summarizeActivity } from "./activity.ts";
 import type { ActivitySummary } from "./activity.ts";
 import { parseBrief } from "./schemas.ts";
 import { Store } from "./store.ts";
@@ -463,6 +463,7 @@ function deriveOffice(
 }
 
 function readEvents(store: Store, run: UiRun | null, taskTier: string | null): UiEvent[] {
+  if (!run) return [];
   const tail = readTailText(store.eventsPath, 65_536);
   if (!tail) return [];
   const events: UiEvent[] = [];
@@ -479,7 +480,7 @@ function readEvents(store: Store, run: UiRun | null, taskTier: string | null): U
     const type = asString(parsed.type);
     if (!ts || !type) continue;
     const runId = asString(parsed.run);
-    if (run && runId !== run.id) continue;
+    if (runId !== run.id) continue;
     const data = isRecord(parsed.data) ? parsed.data : {};
     const record: RawEvent = {
       ts,
@@ -543,7 +544,14 @@ export function buildSnapshot(rootInput: string, options: { now?: Date } = {}): 
     if (seen.has(candidate.id)) continue;
     seen.add(candidate.id);
     try {
-      rawRun = store.readRunState(candidate.id);
+      const parsed: unknown = store.readRunState(candidate.id);
+      if (!isRecord(parsed) || typeof parsed.id !== "string" || parsed.id !== candidate.id) {
+        if (candidate.active) {
+          warnings.push("Файл активного запуска повреждён или не совпадает с его id — возможно, он обновляется.");
+        }
+        continue;
+      }
+      rawRun = parsed as unknown as RunState;
       break;
     } catch {
       if (candidate.active) {
@@ -574,6 +582,7 @@ export function buildSnapshot(rootInput: string, options: { now?: Date } = {}): 
   }
 
   const active = Boolean(rawRun && state?.active_run && rawRun.id === state.active_run);
+  const rawWorktree = raw ? asString(raw.worktree) : null;
   let uiRun: UiRun | null = null;
   if (raw && rawRun) {
     const rawStatus = asString(raw.status);
@@ -607,7 +616,7 @@ export function buildSnapshot(rootInput: string, options: { now?: Date } = {}): 
         usageMissing: usage.usageMissing === true,
       },
       processedTasks: processed,
-      lastError: lastErrorRaw ? sanitizeLine(lastErrorRaw, 180) || null : null,
+      lastError: lastErrorRaw ? redactText(lastErrorRaw, { worktree: rawWorktree, root, maxLength: 180 }) || null : null,
     };
   }
 
@@ -639,7 +648,7 @@ export function buildSnapshot(rootInput: string, options: { now?: Date } = {}): 
     const fresh = tail !== null && (!Number.isFinite(startedMs) || tail.mtimeMs >= startedMs - 2000);
     if (tail && fresh) {
       activity = summarizeActivity(tail.text, step.startedAt ?? uiRun?.updatedAt ?? generatedAt, {
-        worktree: asString(raw.worktree),
+        worktree: rawWorktree,
         root,
       });
     }

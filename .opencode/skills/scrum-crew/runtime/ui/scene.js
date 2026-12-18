@@ -1034,8 +1034,14 @@ export function createScene(canvas, options = {}) {
     const dt = Math.min(0.05, Math.max(0, (now - lastFrame) / 1000));
     lastFrame = now;
     if (!document.hidden) {
-      updateHandoff(dt);
-      if (!prefersReduced()) updateConfetti(dt);
+      if (prefersReduced()) {
+        handoff = null;
+        queue = [];
+        confetti = [];
+      } else {
+        updateHandoff(dt);
+        updateConfetti(dt);
+      }
       draw(now);
     }
     raf = requestAnimationFrame(frame);
@@ -1079,6 +1085,11 @@ export function createScene(canvas, options = {}) {
       }
     },
     handleEvent,
+    resetTransitions() {
+      queue = [];
+      handoff = null;
+      confetti = [];
+    },
     setSelected(role) {
       selected = role;
       canvas.dataset.selected = role || "";

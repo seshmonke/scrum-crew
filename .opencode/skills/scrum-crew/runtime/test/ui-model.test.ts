@@ -300,7 +300,7 @@ test("buildSnapshot describes pauses honestly and maps finished runs to the last
   assert.equal(stopped.roles.runtime.status, "idle");
 });
 
-test("buildSnapshot never uses an escaping run id for log paths", () => {
+test("buildSnapshot rejects a run.json whose id does not match its directory", () => {
   const root = setup({
     run: baseRun({ id: "../outside", lastError: null }),
     logs: {
@@ -311,12 +311,38 @@ test("buildSnapshot never uses an escaping run id for log paths", () => {
     },
   });
   const snap = buildSnapshot(root, { now: NOW });
-  assert.equal(snap.mode, "last");
-  assert.equal(snap.run?.active, false);
+  assert.equal(snap.mode, "empty");
+  assert.equal(snap.run, null);
   assert.equal(snap.activity.available, false);
-  assert.equal(snap.roles.worker.status, "idle");
-  assert.equal(JSON.stringify(snap).includes("../outside"), true);
+  assert.equal(JSON.stringify(snap).includes("../outside"), false);
   assert.equal(JSON.stringify(snap).includes("/abs/secret"), false);
+  assert.ok(snap.warnings.some((warning) => warning.includes("активного запуска")));
+});
+
+test("buildSnapshot survives every malformed shape of run.json", () => {
+  for (const bad of ["{}", "[]", "42", '"x"', '{"id":5}', '{"id":"other"}', "null"]) {
+    const root = setup({ run: null });
+    writeFileSync(join(root, ".scrum", "runs", "run-1", "run.json"), bad);
+    const snap = buildSnapshot(root, { now: NOW });
+    assert.equal(snap.mode, "empty", `shape ${bad} must degrade to empty mode`);
+    assert.equal(snap.run, null, `shape ${bad} must not produce a run`);
+    assert.ok(snap.warnings.some((warning) => warning.includes("активного запуска")), `shape ${bad} must warn`);
+  }
+});
+
+test("buildSnapshot does not leak events when no run is selected", () => {
+  const root = setup({
+    state: baseState({ active_run: null, last_run: null }),
+    run: null,
+    events: [
+      JSON.stringify({ ts: "2026-12-18T11:58:00.000Z", run: "run-1", task: "01.1", type: "task_picked", data: {} }),
+      JSON.stringify({ ts: "2026-12-18T11:58:01.000Z", type: "legacy_event", data: {} }),
+    ].join("\n") + "\n",
+  });
+  const snap = buildSnapshot(root, { now: NOW });
+  assert.equal(snap.mode, "empty");
+  assert.equal(snap.run, null);
+  assert.deepEqual(snap.events, []);
 });
 
 test("summarizeEvent produces Russian text, roles and handoffs", () => {
@@ -399,7 +425,10 @@ test("buildSnapshot filters events by run, handles corrupt lines and sanitizes l
     '{"ts":"2026-12-18T11:59:30.000Z","run":"run-1","type":"partial',
   ];
   const root = setup({
-    run: baseRun({ lastError: "\u001b[31mboom\n\t" + "x".repeat(300) }),
+    run: baseRun({
+      lastError:
+        "\u001b[31mboom /abs/secret/.worktrees/01.1-answer/src/a.ts TOKEN=supersecret\n\t" + "x".repeat(300),
+    }),
     events: `${lines.join("\n")}\n`,
   });
   const snap = buildSnapshot(root, { now: NOW });
@@ -412,5 +441,11 @@ test("buildSnapshot filters events by run, handles corrupt lines and sanitizes l
   assert.ok(err.length <= 180);
   assert.equal(err.includes("\n"), false);
   assert.equal(err.includes("\u001b"), false);
+  assert.equal(err.includes("/abs/secret"), false);
+  assert.equal(err.includes("supersecret"), false);
+  assert.equal(JSON.stringify(snap).includes("/abs/secret"), false);
+  assert.equal(JSON.stringify(snap).includes("supersecret"), false);
+  assert.match(err, /<worktree>/);
+  assert.match(err, /TOKEN=\*\*\*/);
   assert.ok(snap.warnings.length >= 0);
 });

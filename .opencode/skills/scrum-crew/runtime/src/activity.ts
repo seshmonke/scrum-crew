@@ -41,13 +41,58 @@ function truncateChars(value: string, maxLength: number): string {
   return `${chars.slice(0, maxLength - 1).join("").trimEnd()}…`;
 }
 
-export function sanitizeLine(value: string, maxLength: number): string {
-  const clean = value
+function cleanText(value: string): string {
+  return value
     .replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, "")
     .replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return truncateChars(clean, maxLength);
+}
+
+export function sanitizeLine(value: string, maxLength: number): string {
+  return truncateChars(cleanText(value), maxLength);
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function basenameForDisplay(value: string): string {
+  const trimmed = value.replace(/[\\/]+$/, "");
+  const index = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  return index >= 0 ? trimmed.slice(index + 1) : trimmed;
+}
+
+export function redactText(value: string, options: ActivityOptions & { maxLength?: number } = {}): string {
+  let text = cleanText(value);
+  const maxLength = options.maxLength ?? 240;
+  for (const [base, placeholder] of [
+    [options.worktree, "<worktree>"],
+    [options.root, "<project>"],
+  ] as const) {
+    if (!base) continue;
+    const normalized = base.trim().replace(/\\/g, "/").replace(/\/+$/, "");
+    if (!normalized) continue;
+    for (const variant of new Set([normalized, normalized.replace(/\//g, "\\")])) {
+      if (!variant) continue;
+      text = text.replace(new RegExp(escapeRegExp(variant), "g"), placeholder);
+    }
+  }
+  // Remaining absolute POSIX paths (not URL segments: those are preceded by ":" or "/").
+  text = text.replace(/(?<![A-Za-z0-9._:/\\-])\/(?:[A-Za-z0-9._@+-]+\/)+[A-Za-z0-9._@+-]+/g, (match) => {
+    return `…/${basenameForDisplay(match)}`;
+  });
+  text = text.replace(/(?<![A-Za-z0-9_])([A-Za-z]:\\(?:[^\\\s"'`]+\\)*[^\\\s"'`]+)/g, (match) => {
+    return `…/${basenameForDisplay(match)}`;
+  });
+  // Credentials in URLs, bearer tokens and secret-looking KEY=value pairs.
+  text = text.replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s@]+@/gi, "$1***@");
+  text = text.replace(/\b(Bearer\s+)[A-Za-z0-9._~+/-]+=*/gi, "$1***");
+  text = text.replace(
+    /\b([A-Za-z0-9_]*(?:token|secret|password|passwd|api[_-]?key|access[_-]?key)[A-Za-z0-9_]*)=([^\s,;]+)/gi,
+    "$1=***",
+  );
+  return truncateChars(cleanText(text), maxLength);
 }
 
 export function agentLogName(key: string): string {
@@ -124,7 +169,21 @@ function isSecretToken(token: string): boolean {
   return /:\/\/[^/\s]*@/.test(token);
 }
 
-function safeCommandLabel(raw: string): string {
+function normalizeCommandToken(token: string, options: ActivityOptions): string {
+  let value = token;
+  if (value.startsWith("file://")) value = value.slice(7);
+  const absolute = value.startsWith("/") || /^[A-Za-z]:[\\/]/.test(value);
+  const bases = [options.worktree, options.root].filter((base): base is string => Boolean(base));
+  const normalizedValue = value.replace(/\\/g, "/");
+  const underBase = bases.some((base) => {
+    const normalizedBase = base.trim().replace(/\\/g, "/").replace(/\/+$/, "");
+    return normalizedBase !== "" && (normalizedValue === normalizedBase || normalizedValue.startsWith(`${normalizedBase}/`));
+  });
+  if (!absolute && !underBase) return token;
+  return displayPath(value, options) || ".";
+}
+
+function safeCommandLabel(raw: string, options: ActivityOptions = {}): string {
   const clean = sanitizeLine(raw, 400);
   if (!clean) return "";
   const firstSimple = clean.split(/\s*(?:&&|\|\||;|\|)\s*/)[0] ?? "";
@@ -134,6 +193,7 @@ function safeCommandLabel(raw: string): string {
   for (const rawToken of tokens) {
     if (picked.length > 0 && rawToken.startsWith("-")) break;
     let token = rawToken.replace(/^["']+|["']+$/g, "");
+    token = normalizeCommandToken(token, options);
     if (isSecretToken(token)) token = "***";
     picked.push(truncateChars(token, 24));
     if (picked.length >= 3) break;
@@ -189,7 +249,7 @@ function mapTool(
     case "shell":
     case "terminal": {
       const command = pickString(input.command, input.cmd);
-      return { kind: "command", label: "запускает", target: safeCommandLabel(command) };
+      return { kind: "command", label: "запускает", target: safeCommandLabel(command, options) };
     }
     case "grep": {
       const pattern = pickString(input.pattern, input.query);

@@ -13,7 +13,8 @@ export function readTailText(path: string, maxBytes = 65_536): TailResult | null
     const stat = fstatSync(fd);
     if (!stat.isFile()) return null;
     const size = stat.size;
-    const length = Math.min(size, maxBytes);
+    const extra = size > maxBytes ? 1 : 0;
+    const length = Math.min(size, maxBytes + extra);
     const buffer = Buffer.alloc(length);
     const position = size - length;
     let read = 0;
@@ -22,8 +23,14 @@ export function readTailText(path: string, maxBytes = 65_536): TailResult | null
       if (count <= 0) break;
       read += count;
     }
+    let text = buffer.subarray(0, read).toString("utf8");
+    if (position > 0) {
+      // Drop the possibly partial first line so callers only see complete lines.
+      const newline = text.indexOf("\n");
+      text = newline >= 0 ? text.slice(newline + 1) : "";
+    }
     return {
-      text: buffer.subarray(0, read).toString("utf8"),
+      text,
       size,
       mtimeMs: stat.mtimeMs,
     };
