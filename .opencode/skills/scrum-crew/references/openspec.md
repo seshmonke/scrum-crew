@@ -1,5 +1,21 @@
 # OpenSpec в цикле
 
+## Содержание
+
+- Роль
+- Маппинг
+- Статус change
+- Поток
+- Definition of Ready
+- Definition of Done
+- Несколько changes в спринте
+- Трассировка
+- Drift-проверка при ревью
+- Порог spec-worthy
+- Гейты
+- Антипаттерны
+
+
 ## Роль
 
 OpenSpec — слой поведения: **что система обязана делать**. Не заменяет
@@ -57,11 +73,15 @@ sprint trace и review ссылаются. `current` в старых текст�
    UX-состояния.
 3. **Review:** читать proposal → specs → tasks; `validate --strict`;
    spec freeze.
-4. **Apply:** один change на агента/worktree; только `tasks.md`;
-   RED-тест и ATDD-сценарий на каждый AC; `specs/` не править.
-5. **Verify:** `verify-change`; каждый сценарий имеет тест или ручное
+4. **Apply:** задача исполняется через `crew-loop run`; работник получает
+   brief и worktree. Один change на задачу; только `tasks.md`; RED-тест и
+   ATDD-сценарий на каждый AC; `specs/` не править.
+5. **Verify:** рантайм проверяет change в PREPARING
+   (`openspec validate <id> --strict --json`), затем гейты задачи:
+   evidence, RED-проба, verify. Каждый сценарий имеет тест или ручное
    доказательство.
-6. **Archive:** после merge, отдельным PR в конце цикла;
+6. **Archive:** после merge, отдельным PR в конце цикла; на обзоре/закрытии
+   SM синхронизирует trace из `board.json` и событий;
    `archive -y` → `validate --all --strict`.
 7. **Retro:** drift-аудит.
 
@@ -99,12 +119,14 @@ sprint trace и review ссылаются. `current` в старых текст�
 - [ ] Trace полон: task → change → PR → review → evidence → archive.
 - [ ] Нет поведения в коде без спеки (или явное исключение).
 
-## 12 параллельных changes
+## Несколько changes в спринте
 
 - Одна capability — один активный change на волну.
 - Два change на capability — последовательно или дробить capability.
 - Агенты пишут только в `changes/<id>/specs/`.
 - `openspec/specs/` меняет только archive.
+- `crew-loop` исполняет задачи последовательно; параллельный merge
+  запрещён.
 - Архивация последовательная, по одному, с `validate --all` после каждого.
 - Перед мержем: `openspec show <id> --json --deltas-only` и
   `openspec validate --all --json`.
@@ -115,18 +137,24 @@ sprint trace и review ссылаются. `current` в старых текст�
 ## Трассировка
 
 Trace-таблица — `assets/sprint.md`; одна строка на задачу, колонки
-task/brief/change/PR/review/evidence/status. Здесь не дублируй.
+task/brief/change/PR/review/evidence/status. Источник статусов —
+`board.json`; на обзоре и закрытии SM синхронизирует таблицу из
+`board.json`, `events.jsonl` и review-артефактов. Во время run таблицу не
+править.
 
 - Один behavior-changing PBI — один change; несколько задач могут
   реализовывать один change, каждая со своим brief и task id.
-- Review-артефакт содержит task id и PR; иначе он не связан с change.
+- Review-артефакт задачи — `.scrum/reviews/NN-<task>-r<n>.md` с task id,
+  round, verdict и blocking; до создания PR поле `pr` равно `null`, связь
+  с PR хранится в `board.json`. Для T2 добавляется
+  `.scrum/reviews/NN-<task>-security-r<n>.md`.
 - Archive-PR ссылается на task id, review и PR реализации.
 - Change без task, task без change (или `No spec change`) — trace-разрыв;
   чинится до close.
 
 ## Drift-проверка при ревью
 
-Полный чек-лист — `assets/review.md`. В OpenSpec-ревью дополнительно:
+Полный чек-лист — `assets/review-task.md`. В OpenSpec-ревью дополнительно:
 
 - [ ] Статус `plan/active/done` не врёт; archived change не `active`.
 - [ ] Trace task → change → PR → review → archive полон.

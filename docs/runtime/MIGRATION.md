@@ -1,55 +1,54 @@
-# Переход с LLM-оркестратора на crew-loop
+# Переход на crew-loop и v0.8.0
 
-Переход поэтапный. Ручной режим scrum-crew остаётся рабочим: рантайм
-включается только при наличии `.scrum/loop.json` и запуске `crew-loop`.
+Начиная с `v0.8.0` `crew-loop` — единственный контрольный цикл сборки.
+Ручной LLM-оркестратор переведён в архив и не поддерживается. Init,
+планирование, церемонии, аудит и обновление скилла остаются за активным
+скиллом.
 
-## Что остаётся в `SKILL.md`
+## Что остаётся в активном `SKILL.md`
 
-- Режимы Init, Sprint, Upgrade, Audit, Single task.
-- Роли, церемонии, шаблоны, OpenSpec, merge train, аудит.
-- Правила контекста, durable task workspace, свежести и trace.
-- Короткая отсылка: если в проекте есть `.scrum/loop.json`, контрольный цикл
-  исполняет `crew-loop`; вручную параллельно его не ведут.
+- Режимы Init, Sprint planning, Ceremonies, Upgrade, Audit, Single task.
+- Роли, планирование, OpenSpec, обзор, ретро, закрытие, аудит.
+- Правила контекста, brief frontmatter, durable-артефактов и свежести.
+- Запуск сборки через `crew-loop` и обработка пауз/эскалаций.
+- Явный запрет читать `legacy/`.
 
-Ни одна инструкция ролей и гейтов не удаляется. Рантайм реализует ту же
-методологию кодом.
+Ручной диспатч, worktree, merge train, ретраи, бюджет, STOP и
+восстановление после падения в активном скилле отсутствуют.
 
-## Что меняется в привычках
+## Где лежит архив
 
-1. **Запуск.** Вместо промпта «запусти спринт» контрольный цикл запускается
-   командой `crew-loop run --sprint N`.
-2. **Brief.** В начало `brief.md` добавляется YAML frontmatter с `task`,
-   `sprint`, `slug`, `tier`, `change`, `owns`, `human_gates`. Без него задача
-   не выбирается рантаймом.
-3. **Доска.** Задачи должны иметь статус `ready`, `sprint` и путь `brief`.
-   Рантайм сам меняет статусы во время рана.
-4. **Планирование остаётся за LLM/PO.** Рантайм не придумывает продукт,
-   спринт, brief'ы, change и оценки. Он исполняет уже подготовленный план.
-5. **Вопросы.** Worker пишет `question.md` в папке задачи; человек отвечает
-   `crew-loop answer`. Вопросы не задаются в чат.
-6. **Human gates.** Концепт, прод, секреты, безопасность, внешние гейты
-   перечисляются в `human_gates`; человек закрывает их `crew-loop approve`.
-7. **Ревью.** Reviewer пишет `verdict` и `blocking` в YAML frontmatter.
-   `REQUEST_CHANGES` без `blocking` невалиден. PR создаётся после ревью,
-   поэтому `pr: null` — штатное значение; связь с PR хранится в board/state.
-8. **Merge.** Push, label, checks, squash-merge и снятие worktree выполняет
-   рантайм. Агенты не пушат и не мержат.
-9. **Пауза и продолжение.** После вопроса, gate, лимита или падения —
-   `crew-loop status`, затем `answer`/`approve`/`resume`.
-10. **Стоп.** Мягко — `crew-loop stop`, аварийно — `.scrum/STOP`.
+```text
+.opencode/skills/scrum-crew/legacy/
+  README.md
+  0.7.0/
+    SKILL-0.7.0.md
+    VERSION
+    references/
+    assets/
+    scripts/
+    agents/
+    docs/SCHEME-0.7.0.md
+```
+
+Это полный помеченный снимок инструкций ручного режима до `v0.8.0`.
+Файл снимка называется `SKILL-0.7.0.md`, а не `SKILL.md`, чтобы OpenCode и
+другие клиенты не обнаружили архив как активный навык. Активный `SKILL.md`
+не ссылается на архив, кроме строки-запрета. Архив не поддерживается;
+точная история доступна в теге `v0.7.0`.
 
 ## Установка обновления
 
 Обновление ставится тем же установщиком, что и первичная установка, без
 `--with-scaffold`: он обновляет `.opencode/skills/scrum-crew/` и
-`.opencode/agents/scrum-*.md`, включая `runtime/`. Файлы `.scrum/`,
-`openspec/`, `docs/` и код проекта не перезаписываются.
+`.opencode/agents/scrum-*.md`, включая `runtime/` и `legacy/`. Файлы
+`.scrum/`, `openspec/`, `docs/` и код проекта не перезаписываются.
 
 Ubuntu / macOS / WSL:
 
 ```bash
 git -C /path/to/scrum-crew fetch --tags
-git -C /path/to/scrum-crew checkout v0.7.0
+git -C /path/to/scrum-crew checkout v0.8.0
 cd /path/to/your-project
 /path/to/scrum-crew/install.sh .
 ```
@@ -58,7 +57,7 @@ Windows PowerShell:
 
 ```powershell
 git -C C:\path\to\scrum-crew fetch --tags
-git -C C:\path\to\scrum-crew checkout v0.7.0
+git -C C:\path\to\scrum-crew checkout v0.8.0
 cd C:\path\to\your-project
 C:\path\to\scrum-crew\install.cmd -Target .
 ```
@@ -68,24 +67,60 @@ C:\path\to\scrum-crew\install.cmd -Target .
 ```bash
 cat .opencode/skills/scrum-crew/VERSION
 node .opencode/skills/scrum-crew/runtime/src/cli.ts --help
+test ! -e .opencode/skills/scrum-crew/legacy/0.7.0/SKILL.md
 ```
 
-Версия должна быть `0.7.0`. Удалите устаревшую папку
-`.opencode/skills/sprint-crew/`, если она осталась. Откат — переключить
-клонированный репозиторий scrum-crew на предыдущий тег и повторно запустить
-установщик без `--with-scaffold`.
+Версия должна быть `0.8.0`, в архиве не должно быть файла с именем
+`SKILL.md`.
+
+### Удаление устаревших активных файлов
+
+Установщик копирует файлы поверх и не удаляет старые. После обновления
+удалите из активного скилла файлы, перенесённые в архив:
+
+```bash
+rm -f \
+  .opencode/skills/scrum-crew/references/orchestrator.md \
+  .opencode/skills/scrum-crew/assets/pr.md \
+  .opencode/skills/scrum-crew/assets/task.md
+rm -rf .opencode/skills/sprint-crew   # если осталась старая папка
+```
+
+Файлы `references/cycle.md`, `references/context.md`,
+`references/git-quality.md`, `references/failure-modes.md`,
+`assets/review.md`, `assets/brief.md`, `assets/context.md` и
+`assets/sprint.md` перезаписаны новыми версиями; удалять их не нужно.
+
+## Что меняется в проекте
+
+1. Запуск сборки — только `crew-loop run --sprint N`. Ручной диспатч и
+   merge не используются.
+2. Brief задач должен иметь YAML frontmatter (`task`, `sprint`, `slug`,
+   `tier`, `change`, `owns`, `human_gates`).
+3. Задачи в `board.json` получают `status: "ready"`, `sprint`, `brief`,
+   `depends_on`.
+4. Review-артефакты задач: `.scrum/reviews/NN-<task>-r<n>.md`; для T2 —
+   `NN-<task>-security-r<n>.md` со строгим YAML frontmatter.
+5. Обзор спринта — `.scrum/sprints/NN/review.md` по `assets/review.md`;
+   task review — `assets/review-task.md`.
+6. Trace в `sprint.md` синхронизирует SM на обзоре и закрытии из
+   `board.json`, событий и review-артефактов.
+7. Вопросы — `crew-loop answer`; human gates — `crew-loop approve`.
+8. Вне активного run SM обновляет phase/карту на границах церемоний;
+   во время run это делает только рантайм.
 
 ## Порядок миграции
 
-1. Обновите скилл установщиком (`install.sh` / `install.ps1` / `install.cmd`)
-   по командам выше. Установщик копирует runtime вместе со скиллом.
+1. Обновите скилл установщиком по командам выше и удалите устаревшие
+   активные файлы.
 2. Убедитесь, что агенты `scrum-worker`, `scrum-reviewer`,
-   `scrum-security-reviewer` имеют `mode: all` и permissions из поставки.
-3. Выполните `crew-loop init` — появится `.scrum/loop.json`. Заполните
-   `commands.verify`, `commands.verifyT0` (если нужен), `commands.redProbe`,
-   `agent.opencode.*`, `git.*`, `github.*`.
+   `scrum-security-reviewer` имеют `mode: all` и permissions из поставки,
+   а `scrum-orchestrator` обновлён до планирования/церемоний.
+3. Выполните `crew-loop init`, если `.scrum/loop.json` ещё нет. Заполните
+   `commands.verify`, `commands.verifyT0` (если нужен),
+   `commands.redProbe`, `agent.opencode.*`, `git.*`, `github.*`.
 4. Добавьте YAML frontmatter в brief'ы задач, которые будут исполняться
-   рантаймом. Проверьте `owns:` и `tier`.
+   рантаймом. Проверьте `owns:`, `tier`, `human_gates`.
 5. Приведите `board.json`: нужные задачи `ready`, зависимости заполнены.
 6. Проверьте `.scrum/README.md` и `state.json`; `crew-loop validate` должен
    пройти без ошибок.
@@ -96,28 +131,27 @@ node .opencode/skills/scrum-crew/runtime/src/cli.ts --help
 
 ## Совместимость состояния
 
-- `state.json` и `board.json` остаются `schema: 1`; новые поля рантайма
+- `state.json` и `board.json` остаются `schema: 1`; поля рантайма
   необязательны для старых инструментов.
 - `events.jsonl` сохраняет старые события и дописывает новые с полями
   `run`, `actor`, `data`.
 - `budget.json` сохраняет старые ключи и добавляет `by_task`, `run`,
   `usage_missing`.
-- Ревью-артефакты и task-артефакты лежат по путям методологии.
+- Task-артефакты и review лежат по путям методологии.
 
 ## Откат
 
-1. Остановите активный ран: `crew-loop stop`, при необходимости
-   `.scrum/STOP`.
-2. Убедитесь, что нет живого процесса и lock можно игнорировать; удалите
-   `.scrum/locks/run.lock`, если процесс мёртв.
-3. Удалите или переименуйте `.scrum/loop.json` — ручной режим снова
-   включается по умолчанию.
-4. При необходимости удалите `.worktrees/` после проверки, что в них нет
-   незакоммиченных изменений.
-5. История `.scrum/runs/`, `.scrum/reviews/`, `questions/`, `approvals/`
-   остаётся аудит-следом; её можно архивировать.
-6. Для полного отката верните предыдущую версию скилла и агентов через
-   установщик или revert PR.
+- **Быстрый откат кода и инструкций:** остановите активный ран
+  (`crew-loop stop` или `.scrum/STOP`), переключите клон scrum-crew на
+  тег `v0.7.0` и повторно запустите установщик без `--with-scaffold`.
+  Удалите новые активные файлы, которых не было в `v0.7.0`, если они
+  мешают: `assets/review-task.md`; архив `legacy/` можно оставить или
+  удалить вручную.
+- **Данные проекта:** `.scrum/state.json`, `board.json`, `events.jsonl`
+  совместимы; задачи, выполненные рантаймом, остаются в истории.
+- **Ручной режим:** не поддерживается. Инструкции `0.7.0` доступны в
+  `legacy/0.7.0` только для истории и ручного чтения; активный агент их не
+  использует.
 
 Рантайм не меняет `openspec/specs/` и не переписывает историю main, поэтому
 откат не требует миграции кода или спек.

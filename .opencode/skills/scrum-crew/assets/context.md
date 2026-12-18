@@ -1,68 +1,52 @@
-# Карта спринта
+# Карта проекта
 
-> **Context:** `status: active` · `updated: YYYY-MM-DD` · `owner: SM` ·
-> `sprint: NN` · `task: —` · `change: —` ·
-> links: [state](state.json) · [board](board.json) ·
-> [INDEX](../docs/tasks/INDEX.md)
+<!-- crew-loop:map {"phase":"INIT","sprint":null,"active_tasks":[],"active_run":null} -->
+
+> **Context:** `status: active` · `updated: YYYY-MM-DD` · `owner: crew-loop` ·
+> `sprint: —` · `links: [state](state.json) · [board](board.json) · [INDEX](../docs/tasks/INDEX.md)`
+
+Карта входа — снимок и ссылки, не склад фактов. До run её готовит
+планировщик, во время run обновляет только `crew-loop`, на границах
+церемоний после run — SM.
 
 ## Сейчас
 
-- Phase: INIT / PLANNING / READY / BUILDING / BLOCKED / REVIEW / RETRO /
-  CLOSED
-- Sprint: NN
-- Goal: одна наблюдаемая фраза
-- Next gate: …
-- WIP: N (потолок 6; цель 1–2)
-- Active tasks: NN.1, NN.2
-- Blocked: …
+- Phase: INIT
+- Sprint: —
+- Next gate: Init
+- Active tasks: —
+- Active run: —
 
-## Начни здесь (5–6 ссылок)
+Goal и WIP находятся в `sprint.md` и `board.json`, а не копируются сюда.
 
-На Init ссылки: state → board → `docs/concept/product.md` →
+## Начни здесь
+
+На Init: state → board → `docs/concept/product.md` →
 `docs/tasks/INDEX.md` → `docs/quality/dod.md` → `openspec/config.yaml`.
-Sprint/brief/change появляются в Planning.
+В спринте добавляются `sprint.md`, brief активной задачи и change.
 
-1. [state.json](state.json) — phase, sprint, cycle, stop.
-2. [board.json](board.json) — задачи, owner, PR, статус.
-3. [sprint.md](sprints/NN/sprint.md) — Goal, PBI, trace-таблица, гейты.
-4. [brief.md](sprints/NN/tasks/NN.1/brief.md) — задача, AC, owns, evidence.
-5. [change](../openspec/changes/NN-…/proposal.md) — что меняется; или
+1. [state.json](state.json) — phase, sprint, cycle, active run.
+2. [board.json](board.json) — задачи, статус, PR, зависимости.
+3. [sprint.md](sprints/NN/sprint.md) — Goal, PBI, trace, гейты.
+4. [brief.md](sprints/NN/tasks/NN.1/brief.md) — AC, owns, evidence.
+5. [change](../openspec/changes/NN-…/proposal.md) — поведение или
    `No spec change: <причина>`.
 6. [DoD](../docs/quality/dod.md) — что считается Done.
-
-## Вопрос → файл
-
-| Вопрос | Файл |
-|---|---|
-| Где я и какая фаза? | [state.json](state.json) |
-| Какая задача, owner, PR? | [board.json](board.json), [brief](sprints/NN/tasks/NN.1/brief.md) |
-| Что меняется? | [change](../openspec/changes/NN-…/proposal.md) |
-| Где evidence? | `sprints/NN/tasks/NN.1/evidence/`, `report.md` |
-| Что было раньше? | `sprints/`, `openspec/changes/archive/` |
-| Что считается Done? | [DoD](../docs/quality/dod.md) |
-| Почему так решили? | `docs/stack/adr/`, `design.md` |
 
 ## Что не читать
 
 - `events.jsonl` как нарратив — только `tail`/`grep` по событию.
-- Весь репозиторий «на всякий случай».
-- `/tmp`, чат и логи сессий как источник истины.
-- Чужие task-папки, старые спринты и закрытые changes без причины.
+- `legacy/` — архив ручного режима до v0.8.0.
+- Весь репозиторий «на всякий случай», чужие task-папки, `/tmp`, чат и
+  логи сессий как источник истины.
 - Копии метрик/размеров/API — читай источник.
 
 ## Правила карты
 
-- Пишет только SM/оркестратор на границах фаз.
-- Только ссылки и снимок; факты — в host-файлах.
-- Устаревшая фаза, несовпадение с `state.json`/`board.json` или битая
-  ссылка — провал гейта.
-- При конфликте источник (`state.json`, `board.json`, `sprint.md`) важнее
-  карты; карта правится сразу.
-- Смена активной задачи — обновить `Active tasks` и ссылку на brief.
-
-## Свежесть
-
-- `status: active` — карта текущего спринта.
-- После `CLOSED` — `status: done`; карта указывает на итоговый `sprint.md`.
-- `superseded` — только если карта заменена новой; дать ссылку.
-- `updated` меняется при каждом обновлении на границе фазы.
+- Маркер `crew-loop:map` и строки Phase/Sprint/Active tasks должны
+  совпадать с `state.json` и `board.json`.
+- Устаревшая фаза, несовпадение или битая ссылка — провал
+  `crew-loop validate`.
+- Во время активного run карту не редактировать вручную.
+- После `CLOSED` SM обновляет снимок и ставит `status: done` в шапке.
+- Шаблон и подробности — `references/context.md`.

@@ -128,6 +128,21 @@ node /path/to/scrum-crew/.opencode/skills/scrum-crew/runtime/src/cli.ts validate
 node /path/to/scrum-crew/.opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint 1 --dry-run
 ```
 
+## Контракт документации скилла
+
+`test/docs-contract.test.ts` проверяет:
+
+- активный `SKILL.md`: frontmatter, описание ≤ 1024 символов, тело < 500
+  строк;
+- относительные Markdown-ссылки в `SKILL.md`, `references/` и карточках
+  агентов ведут на существующие файлы;
+- активные references, assets и агенты не ссылаются на `legacy/`,
+  `references/orchestrator.md`, `assets/pr.md`, `assets/task.md` и старый
+  путь review без раунда;
+- в `legacy/` нет файла с именем `SKILL.md`, есть `legacy/README.md` и
+  снимок `legacy/0.7.0/SKILL-0.7.0.md`;
+- каждый архивный Markdown-файл содержит баннер `ARCHIVED`.
+
 ## Покрытие сценариев
 
 Интеграционные тесты (`test/integration.test.ts`) на временном git и
@@ -156,7 +171,8 @@ fake-адаптере:
 - `gates.test.ts` — owns, protected, размер, артефакты, evidence;
 - `machine.test.ts` — таблица переходов состояний;
 - `schemas.test.ts` — схемы state/board/budget/events;
-- `store.test.ts` — атомарность, lock, карта, события, чекпоинты.
+- `store.test.ts` — атомарность, lock, карта, события, чекпоинты;
+- `docs-contract.test.ts` — контракт активного скилла и легаси-архива.
 
 ## Что не покрыто автоматически
 

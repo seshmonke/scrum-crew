@@ -1,16 +1,26 @@
 # Цикл: церемонии и шаги
 
-Шаблоны — в `assets/`. Здесь — последовательность и гейты.
+## Содержание
+
+- Файл спринта
+- Планирование
+- Сборка через crew-loop
+- Дейлик
+- Обзор спринта
+- Ретро
+- Закрытие
+- Бриф и передача
+
+Шаблоны — в `assets/`. Сборку задач исполняет `crew-loop`; этот файл
+описывает планирование и церемонии вокруг него.
 
 ## Файл спринта
 
-`.scrum/sprints/NN/sprint.md` по шаблону `assets/sprint.md`.
+`.scrum/sprints/NN/sprint.md` по шаблону `assets/sprint.md`: Goal, PBI,
+`Change:`, `owns:`, trace, гейты, риски, ход фаз, итоги.
 
-Структура — `assets/sprint.md`: Goal, PBI, `Change:`, `owns:`, trace,
-гейты, риски, ход фаз, итоги. Рядом — `.scrum/README.md` и
-`tasks/<id>/` с brief/report/handoff/evidence. `INDEX.md` ссылается на
-файл спринта; старые `docs/tasks/NN-*.md` — история.
-
+Рядом — `.scrum/README.md` и `tasks/<id>/` с brief/report/handoff/evidence.
+`INDEX.md` ссылается на файл спринта; старые `docs/tasks/NN-*.md` — история.
 После закрытия файл остаётся историей.
 
 ## Планирование
@@ -20,35 +30,65 @@
 2. Sprint Goal — один наблюдаемый исход.
 3. PO + Architect: затронутые capability.
 4. Change на каждый behavior-changing PBI.
-5. QA: ATDD happy/error до кода; White Hacker: abuse cases;
-   Architect: contract; для T2 — threat model; DevSecOps: SLO/бюджет;
-   Designer: UX; Copywriter: голос и сообщения.
+5. QA: ATDD happy/error до кода; White Hacker: abuse cases; Architect:
+   контракт; для T2 — threat model; DevSecOps: SLO/бюджет; Designer: UX;
+   Copywriter: голос и сообщения.
 6. Оценка t-shirt; проверка, что влезает в 4–6 циклов.
 7. SM: `.scrum/sprints/NN/sprint.md` + строка в `INDEX.md` +
    `.scrum/README.md` (phase `PLANNING/READY`, ссылки).
-8. `openspec validate <change> --strict` по каждому.
+8. `openspec validate <change> --strict` по каждому change.
 9. Записать риски, зависимости, `owns:`.
-10. На задачу — durable-папку и `brief.md` по `assets/brief.md`; read-back
-    до старта.
+10. На задачу — durable-папку и `brief.md` по `assets/brief.md` с YAML
+    frontmatter (`task`, `sprint`, `slug`, `tier`, `change`, `owns`,
+    `human_gates`).
+11. В `board.json` выставить задачам `status: "ready"`, `sprint`, `brief`,
+    `depends_on`. Порядок массива задач — приоритет выбора.
+12. Проверить `crew-loop validate` и
+    `crew-loop run --sprint N --dry-run`.
 
-Выход: Goal, Sprint Backlog, changes, риски, evidence-формат, brief'ы.
-T0: TDD/ATDD/e2e/archive не применяются; `verify` + проверка
-ссылок/фактов.
-Направление пусто — стоп и вопрос.
+Выход: Goal, Sprint Backlog, changes, риски, evidence-формат, brief'ы,
+готовая доска. T0: TDD/ATDD/e2e/archive не применяются; `verify` +
+проверка ссылок/фактов. Направление пусто — стоп и вопрос.
 
 Если PBI меняет текст, лендинг, UI или письма — Copywriter в planning.
 Если PBI касается запуска, каналов, поддержки или легала — активировать
-on-demand шляпу **только на этот PBI**: Growth/Content, Support/Community
-или Legal/Privacy. Они не входят в дейли, не имеют своего бэклога; задачи
-идут через PO. Legal может наложить вето на релиз.
+on-demand шляпу только на этот PBI: Growth/Content, Support/Community или
+Legal/Privacy. Они не входят в дейли и не имеют своего бэклога. Legal
+может наложить вето на релиз.
+
+## Сборка через crew-loop
+
+После планирования сборка запускается только командой рантайма:
+
+```bash
+crew-loop run --sprint N
+```
+
+Рантайм сам выбирает задачи, создаёт worktree, запускает worker и
+reviewer, проверяет гейты, ведёт исправления, бюджет, merge train и
+останавливается по лимитам или `.scrum/STOP`. Не дублировать его работу
+вручную: не создавать worktree, не коммитить, не пушить и не мержить
+параллельно.
+
+Во время run не редактировать `state.json`, `board.json`, `events.jsonl`,
+`budget.json`, `.scrum/README.md`, review-файлы и task worktree. Для
+наблюдения использовать `crew-loop status`; после завершения run —
+`board.json`, `.scrum/sprints/NN/tasks/<id>/` и `.scrum/reviews/`.
+
+Если worker задал вопрос, рантайм ставит ран на паузу и создаёт
+`.scrum/questions/NN.md`; ответ — `crew-loop answer NN --text "..."`.
+Human gates из `brief.md` закрываются `crew-loop approve <task-id>`.
+Остановка — `crew-loop stop` или `.scrum/STOP`; продолжение —
+`crew-loop resume`. Подробности — `runtime/README.md`.
 
 ## Дейлик
 
-До синка — `assets/daily.md`, 3 строки от активных; артефакты — в
-durable-папке, не в чате.
-Синк 10 минут:
-1. SM сверяет `.scrum/README.md` с `state.json`/`board.json`; битая
-   ссылка — impediment.
+До синка — 3 строки в `daily.md` (`assets/daily.md`): сделано с evidence /
+следующее / блокер. Синк 10 минут:
+
+1. SM сверяет `.scrum/README.md` с `state.json`/`board.json`; битая ссылка
+   или stale map — impediment. Во время активного run карту не править:
+   сначала `crew-loop status`.
 2. SM идёт по доске.
 3. Говорят только WIP и блокеры.
 4. Проверить brief/report/evidence у активных задач.
@@ -57,32 +97,25 @@ durable-папке, не в чате.
 
 Запрещено: пересказ диффа, статус-отчёт, обсуждение вне Goal.
 
-## Сборка
+## Обзор спринта
 
-1. **Brief + read-back:** objective/AC/owns/контракты/non-goals/output
-   format/tools/evidence/stop conditions; «Понял: … Делаю: …».
-2. **RED:** тест на AC/дефект падает по ожидаемой причине.
-3. **GREEN:** минимальный код; тест и полный suite зелёные.
-4. **REFACTOR:** без изменения поведения; тесты остаются зелёными.
-5. Evidence — в `.scrum/sprints/NN/tasks/<id>/evidence/` и `report.md`,
-   включая e2e главного сценария; для T2 — артефакты текущей волны.
-6. Worker пишет `handoff.md`; координатору — резюме + ссылка.
-7. Merge только после проверки evidence: нет RED/T2-артефакта или
-   doc-change — не мержится.
-
-## Обзор
+Обзор — церемония после завершения run; он не заменяет task review
+рантайма.
 
 1. Демо только Done-инкремента на preview.
-2. QA прогоняет ATDD-сценарий; reviewer читает brief/report/evidence/PR/
-   diff и подтверждает RED-evidence и T2-гейты текущей волны.
-3. Drift-проверка: старые имена, будущее как текущее, обещание теста без
-   ссылки, код vs чистовик, `No doc change`.
-4. Специалисты — по строке: copy / design / security / perf / a11y.
-5. User Proxy — гипотезы с пометкой.
-6. PO — ACCEPT/REJECT с причиной.
-7. Новые задачи — в бэклог.
-8. Записать `assets/review.md` и `.scrum/reviews/NN-<task>.md` с task id и
-   PR.
+2. QA прогоняет ATDD-сценарий.
+3. Reviewer-артефакты задач лежат в `.scrum/reviews/`:
+   `NN-<task>-r<n>.md`; для T2 — `NN-<task>-security-r<n>.md`. Проверить
+   наличие APPROVE и blocking.
+4. Drift-проверка: старые имена, будущее как текущее, обещание теста без
+   ссылки, код vs чистовик, `No doc change`, trace.
+5. Специалисты — по строке: copy / design / security / perf / a11y.
+6. User Proxy — гипотезы с пометкой.
+7. SM синхронизирует trace-таблицу `sprint.md` с `board.json`,
+   `events.jsonl` и review-артефактами.
+8. PO — ACCEPT / REJECT с причиной.
+9. Новые задачи — в бэклог.
+10. Записать `.scrum/sprints/NN/review.md` по шаблону `assets/review.md`.
 
 ## Ретро
 
@@ -94,46 +127,29 @@ durable-папке, не в чате.
 ## Закрытие
 
 1. Все задачи `[x]`; `verify` зелёный.
-2. `openspec validate --all --strict`; changes заархивированы.
+2. `openspec validate --all --strict`; changes заархивированы отдельным PR.
 3. Trace-таблица полна: task → change → PR → review → evidence → status.
 4. Brief/report/handoff/evidence — в durable-папках; `/tmp` не использован.
 5. Коммит закрытия → пуш → CI.
 6. Красный CI — стоп, следующий спринт не начинать.
-7. `state.json` → `CLOSED`; событие в `events.jsonl`; `.scrum/README.md` →
-   `CLOSED/done` и ссылка на итоговый `sprint.md`.
+7. Вне активного run SM обновляет `state.json` → `CLOSED`, событие в
+   `events.jsonl` (если применимо), `.scrum/README.md` → `CLOSED/done` и
+   ссылку на итоговый `sprint.md`.
 8. Debt: P3 имеют owner/срок; debt-бюджет записан.
 9. Postmortem P0/P1: actions с owner/сроком; закрытие проверено.
 10. Исключения закрыты или просрочены → P1-долг.
 11. Следующий спринт — только по команде.
 
-## Задачный конвейер
-
-```
-proposed → ready → claimed → in_progress → in_review
-→ changes_requested → approved → merged → verified → done
-```
-
-| Шаг | Кто | Гейт |
-|---|---|---|
-| proposed | PO/любой | ценность и AC |
-| ready | PO + QA + Architect | DoR, change, `validate` |
-| claimed | оркестратор | lease, worktree, brief |
-| in_progress | owner | — |
-| in_review | reviewer | diff, тесты, evidence |
-| approved | reviewer | P0/P1 закрыты |
-| merged | оркестратор | rebase + verify + CI |
-| verified | QA | сценарий на preview |
-| done | PO | DoD |
-
 ## Бриф и передача
 
-- Бриф задачи — `assets/brief.md`, durable-путь
+- Бриф задачи — `assets/brief.md`, путь
   `.scrum/sprints/NN/tasks/<id>/brief.md`.
-- Отчёт worker'а — `assets/report.md`, путь `.../report.md`; координатору —
-  резюме + ссылка.
-- Передача — `assets/handoff.md` + read-back получателя, путь
-  `.../handoff.md`.
-- Вопрос владельцу — `.scrum/questions/NN.md`:
+- Report worker'а — `assets/report.md`, путь `.../report.md`.
+- Передача — `assets/handoff.md`, путь `.../handoff.md`.
+- Task review — `assets/review-task.md`, путь
+  `.scrum/reviews/NN-<task>-r<n>.md`.
+- Вопрос владельцу — `.scrum/questions/NN.md`, который создаёт рантайм по
+  сигналу worker.
 
 ```markdown
 # Вопрос NN

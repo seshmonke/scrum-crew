@@ -1,10 +1,14 @@
 # crew-loop: рантайм контрольного цикла
 
-`crew-loop` превращает контрольный цикл scrum-crew из последовательности
-инструкций для LLM-оркестратора в детерминированный код на TypeScript.
-Модель работает только внутри сессий worker, reviewer и security-reviewer.
-Выбор задачи, повторные попытки, гейты, бюджет, ревью и merge выполняет
-рантайм.
+`crew-loop` — единственный контрольный цикл сборки scrum-crew: он исполняет
+цикл детерминированным кодом на TypeScript. Модель работает только внутри
+сессий worker, reviewer и security-reviewer. Выбор задачи, повторные
+попытки, гейты, бюджет, ревью и merge выполняет рантайм.
+
+Начиная с `v0.8.0` ручной LLM-оркестратор архивный. Его инструкции лежат в
+`.opencode/skills/scrum-crew/legacy/0.7.0/` и не читаются активным агентом.
+Активный скилл ведёт Init, планирование и церемонии, а сборку запускает
+через `crew-loop`.
 
 ## Зачем
 
@@ -24,8 +28,10 @@
 1. **No LLM in the control loop.** Решения о переходе фаз принимает код.
 2. **Evidence вместо текста.** «Готово» подтверждают файлы, diff, exit code и
    YAML frontmatter.
-3. **Один писатель.** `state.json`, `board.json`, `events.jsonl`, `budget.json`,
-   `README.md`, `locks/`, `runs/` пишет только рантайм.
+3. **Один писатель во время run.** `state.json`, `board.json`,
+   `events.jsonl`, `budget.json`, `README.md`, `locks/`, `runs/` во время
+   активного run пишет только рантайм. Вне run brief и `board.json` до
+   запуска готовит планировщик, phase и карту на границах церемоний — SM.
 4. **Crash-safe.** Атомарные записи, append-only события, lock и идемпотентные
    шаги.
 5. **Least privilege.** Права OpenCode-агентов сужены, токены GitHub не
@@ -34,7 +40,8 @@
 
 ## Требования
 
-- Node.js 26 или новее. TypeScript исполняется нативно, сборка не нужна.
+- Node.js 26 или новее — обязателен для активного скилла и рантайма.
+  TypeScript исполняется нативно, сборка не нужна.
 - Git 2.30+.
 - OpenCode с поддержкой `run --agent`, `--format json`, `--session`,
   `--standalone`, `--archived`, `--auto` и `debug agents`.

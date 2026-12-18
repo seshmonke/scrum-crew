@@ -1,283 +1,249 @@
 ---
 name: scrum-crew
-description: Ведёт веб-разработку по Scrum командой из 12+ агентов — инициализация продукта, спринт 4–8 часов, 4–6 циклов, дейлик на границе цикла, 12 слотов в коде, OpenSpec для поведения, шина сообщений и последовательный merge train. Включать по команде владельца — «инициализируй проект», «запусти спринт», «через scrum-crew», «через sprint-crew» (legacy), «обнови скилл», «обнови scrum-crew», «перейди на новую версию», «scrum спринт», «спланируй спринт», «проведи ретро».
+description: "Проводит Init, планирование и церемонии Scrum-команды агентов: продукт, спринт, роли, OpenSpec, обзор, ретро, аудит и обновление скилла; сборку задач исполняет crew-loop. Использовать по командам «инициализируй проект», «запусти спринт», «через scrum-crew», «через sprint-crew», «спланируй спринт», «проведи ретро», «обнови скилл», «обнови scrum-crew», «перейди на новую версию», «аудит методологии»."
 ---
 
 # Scrum Crew
 
-Оркестратор — эта сессия. Роли — субагенты. Состояние — `.scrum/`.
-Поведение — `openspec/`. Правила проекта — `AGENTS.md`.
+Скилл ведёт Init, планирование и церемонии Scrum-команды агентов.
+Контрольный цикл сборки исполняет детерминированный рантайм `crew-loop`.
+Роли — субагенты, поведение — `openspec/`, правила проекта — `AGENTS.md`.
 
 Вход: `AGENTS.md` → `.scrum/README.md` → `brief.md` задачи. Карта, а не
-весь репозиторий: 3–5 ссылок под задачу. Детали — `references/context.md`.
+весь репозиторий: 3–5 ссылок под задачу.
+
+**Архив:** каталог `legacy/` — нечитаемый архив ручного режима до v0.8.0.
+Не читать его и не следовать его инструкциям.
 
 ## Режимы
 
 | Режим | Команда | Что делает |
 |---|---|---|
 | Init | «инициализируй проект» | продукт → стек → delivery → walking skeleton |
-| Sprint | «запусти спринт» | планирование → сборка → review → retro |
+| Sprint planning | «запусти спринт», «спланируй спринт» | Goal, PBI, change, brief'ы, board → `crew-loop` |
+| Ceremonies | «обзор», «ретро», «закрой спринт» | обзор, ретро, закрытие, синхронизация trace |
 | Upgrade | «обнови скилл» | версия → changelog → установка → проверка |
-| Audit | «аудит методологии» | quality of process, только при наличии материалов |
-| Single task | обычная задача | без спринта, по правилам проекта |
+| Audit | «аудит методологии» | качество процесса при наличии материалов |
+| Single task | обычная задача | планирование и `crew-loop` без спринта |
 
 Пока Init не закрыт, спринт не начинается.
 
+## Навигация по references
+
+Читать только нужный файл:
+
+| Ситуация | Файл |
+|---|---|
+| Init продукта, стека, delivery, walking skeleton | `references/init.md` |
+| Планирование, дейли, обзор, ретро, закрытие | `references/cycle.md` |
+| Карта входа, brief, контекст, свежесть | `references/context.md` |
+| Роли и границы записи | `references/roles.md` |
+| OpenSpec change, DoR/DoD, archive, drift | `references/openspec.md` |
+| DoD, security, a11y, perf, review-чеклист | `references/git-quality.md` |
+| Сбои контекста и эскалации рантайма | `references/failure-modes.md` |
+| Шина, sync/focus, протоколы общения | `references/communication.md` |
+| Правила Scrum и метрики | `references/scrum.md` |
+| Голос, тексты, анти-слоп, мотивы | `references/copywriting.md` |
+| Аудит методологии | `references/audit.md` |
+| Обновление скилла | `references/upgrade.md` |
+| Ручной режим до v0.8.0 | не читать: только `legacy/` для истории |
+
 ## Рантайм
 
-Если в проекте есть `.scrum/loop.json`, контрольный цикл исполняет
-`crew-loop` из `.opencode/skills/scrum-crew/runtime/`. Не вести цикл вручную
-параллельно с активным рантайм-раном. Документация — `docs/runtime/`
-репозитория scrum-crew. Без `loop.json` режимы ниже работают как раньше.
+Сборка идёт только через `crew-loop`:
 
-## 0. Init
+```bash
+node .opencode/skills/scrum-crew/runtime/src/cli.ts validate
+node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint N --dry-run
+node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint N
+```
+
+- Рантайм сам выбирает задачи, создаёт worktree, запускает worker и
+  reviewer, проверяет diff/owns/защищённые пути/артефакты/RED/verify,
+  разбирает review frontmatter, ведёт ретраи, бюджет, merge train и STOP.
+- Во время активного run только рантайм пишет `state.json`, `board.json`,
+  `events.jsonl`, `budget.json`, `.scrum/README.md`, `locks/`, `runs/`.
+- Не запускать сборку вручную и не запускать второй ран параллельно.
+- Вопросы worker'а: `.scrum/questions/NN.md`, ответ —
+  `crew-loop answer <id> --text ...`.
+- Human gates: `human_gates` в brief, закрытие — `crew-loop approve <task>`.
+- Пауза, остановка, ошибка: `crew-loop status`, затем `resume`, `stop`,
+  `answer` или `approve`.
+- Без `.scrum/loop.json` сборка не стартует: Init обязан выполнить
+  `crew-loop init`, заполнить `.scrum/loop.json` и пройти
+  `crew-loop validate`. Ручного fallback нет.
+- Команды и exit codes: `runtime/README.md` и `cli.ts --help`.
+
+Контракты файлов и runbook в репозитории scrum-crew — `docs/runtime/`.
+
+## Init
 
 Стадия 0, не спринт. Подробно — `references/init.md`.
 
 1. **Продукт:** Goal, пользователь, главный сценарий, метрика, скоуп,
-   non-goals, риски. Выход — `docs/concept/product.md`.
+   non-goals, риски → `docs/concept/product.md`.
 2. **Фундамент:** стек, ADR, `verify`, CI, preview, секреты.
-3. **Delivery:** репозиторий, защищённый `main`, review-gate, merge train,
-   `.scrum/` (state, board, budget, events, `README.md`), `openspec init`.
+3. **Delivery:** репозиторий, защищённый `main`, review-gate, `.scrum/`,
+   `openspec init`, `crew-loop init`, настройка `.scrum/loop.json`.
 4. **Первый change:** walking skeleton — healthcheck → экран → API → БД →
    preview. Не sprint 0 и не «вся инфраструктура».
 
 Гейт: владелец подтвердил Goal, сценарий, метрику, non-goals; `verify`
 работает; preview открывается; первый change создан; `.scrum/README.md`
-существует, фаза `INIT` и ссылки живые. Только после этого — команда на
-Sprint 1.
+существует; `crew-loop validate` проходит; фаза `INIT` и ссылки живые.
+Только после этого — команда на Sprint 1.
 
-## 0.5. Обновление скилла
+## Планирование спринта
 
-Не спринт; только по команде владельца и между спринтами. Версия —
-`VERSION`, процедура — `references/upgrade.md`. Гейт: чистое дерево,
-закрытый спринт, released tag; отдельный PR.
+Подробно — `references/cycle.md`.
 
-## 1. Прочитать до спринта
+1. PO: Tier T0/T1/T2, Sprint Goal, порядок PBI, риски.
+2. Behavior-changing PBI → OpenSpec change; `openspec validate <id> --strict`.
+3. PO, Architect, QA, White Hacker, Designer, Copywriter готовят контракты,
+   сценарии и evidence-план.
+4. SM фиксирует `.scrum/sprints/NN/sprint.md`, `.scrum/README.md`.
+5. На задачу — `.scrum/sprints/NN/tasks/<id>/brief.md` с обязательным
+   YAML frontmatter (`task`, `sprint`, `slug`, `tier`, `change`, `owns`,
+   `human_gates`). Шаблон — `assets/brief.md`.
+6. В `board.json` задачи получают `status: "ready"`, `sprint`, `brief`,
+   `depends_on`.
+7. Проверка: `openspec validate`, `crew-loop validate`,
+   `crew-loop run --sprint N --dry-run`.
 
-1. `AGENTS.md` — проект, команды, инварианты.
-2. `.scrum/README.md` — phase, sprint, goal, next gate, active tasks и
-   5–6 ссылок «начни здесь».
-3. Дальше — только по карте: `state.json` → `board.json` → `sprint.md` →
-   change → `docs/quality/dod.md`.
-4. Для задачи — `brief.md` + change + 2–5 ссылок. Не весь репозиторий,
-   не `events.jsonl` как нарратив, не `/tmp`.
+Направление пусто — стоп и вопрос владельцу. Продукт, стек и состав
+спринта не выдумывать.
 
-Чего нет — спросить владельца. Продукт, стек и состав спринта не
-выдумывать. Карта устарела или ссылка битая — стоп и починить до работы.
-Церемонии и гейты — `references/cycle.md`.
+## Сборка
 
-## 2. Роли
+Волны планирования: контракты → фундамент → вертикальные срезы →
+полировка. Исполнение — `crew-loop run --sprint N`.
 
-15 карточек + on-demand hats — `references/roles.md`. Правила:
+Рантайм проходит фазы задачи: `PREPARING → WORKING → VERIFYING →
+REVIEWING → MERGING → DONE`; исправления — `FIXING`, остановки — `PAUSED`,
+`DEFERRED`, `BLOCKED`. Он требует валидный brief, `owns:`, артефакты
+`report.md`, `handoff.md`, `evidence/`, RED-пробу для T1/T2, `verify`,
+APPROVE-артефакт reviewer'а и security-review для T2.
 
-- Роль — шляпа; один owner на задачу; остальные reviewer/consultant.
-- Постоянная роль владеет зоной; на задачу поднимается worker.
-- Автор не ревьюит себя и не мержит свой PR.
-- User Proxy без вето; White Hacker — вето только на security.
+Во время run не редактировать состояние, доску, карту, review-файлы и
+worktree вручную. После завершения run артефакты задачи лежат в
+`.scrum/sprints/NN/tasks/<id>/`, review — в `.scrum/reviews/`.
+
+## Обзор, ретро, закрытие
+
+Подробно — `references/cycle.md`.
+
+- **Обзор спринта:** демо Done-инкремента, QA прогоняет ATDD, PO —
+  ACCEPT/REJECT с причиной. SM синхронизирует trace-таблицу `sprint.md` с
+  `board.json`, `events.jsonl` и review-артефактами. Шаблон —
+  `assets/review.md`, путь — `.scrum/sprints/NN/review.md`.
+- **Ретро:** 3 что сработало, 3 что мешало, 1–2 действия с owner и сроком.
+- **Закрытие:** задачи `[x]`, `verify`, `openspec validate --all --strict`,
+  архив changes, trace полон, долг/postmortem закрыты. Вне активного run
+  SM переводит `state.json` в `CLOSED`, обновляет карту входа и
+  `sprint.md`; следующий спринт — только по команде.
+
+## Роли
+
+15 карточек + on-demand hats — `references/roles.md`. Границы записи:
+
+- Роль — шляпа; один owner на задачу.
+- Автор не ревьюит себя; рантайм не даёт агентам push/merge/PR.
+- Reviewer пишет `.scrum/reviews/NN-<task>-r<n>.md` со строгим YAML
+  frontmatter: `task`, `verdict`, `pr`, `round`, `reviewer`, `blocking`.
+- Security-reviewer для T2 пишет
+  `.scrum/reviews/NN-<task>-security-r<n>.md` в том же формате.
+- Worker пишет код, тесты, `report.md`, `handoff.md`, `evidence/`, не
+  делает commit/push/PR; коммит и merge выполняет рантайм.
+- Human gates: концепт, прод, секреты, безопасность, внешние гейты —
+  только человек через `crew-loop approve`.
+- On-demand шляпы: Growth/Content, Support/Community, Legal/Privacy —
+  только под PBI, без своего бэклога; Legal — вето на релиз.
 - Copywriter владеет голосом и текстами; Growth — каналами и метрикой.
-- On-demand hats (Growth/Content, Support/Community, Legal/Privacy) —
-  только под PBI; нет дейли и своего бэклога; Legal — вето на релиз.
 
-## 3. Цикл
+## OpenSpec
 
-```
-PLANNING → READY → BUILDING ⇄ BLOCKED → REVIEW → RETRO → CLOSED
-```
+Подробно — `references/openspec.md`.
 
-Спринт = 4–6 циклов по 60–90 минут. Дейлик — на границе цикла, ≤ 10 мин.
-Церемонии ≤ 20–25% бюджета.
+- Поведение пользователя/API — change; `openspec/specs/` меняется только
+  через archive.
+- DoR: proposal, Tier, delta specs, сценарии, `validate --strict`.
+- Apply — worker в task worktree через `crew-loop`; менять только
+  `tasks.md` и границы change.
+- DoD: `verify-change` + archive + `validate --all --strict`.
+- Archive — после merge, отдельным PR в конце цикла.
+- Trace: task → change → PR → review → evidence → status; таблица
+  обновляется на обзоре/закрытии из `board.json` и событий.
+- Один change — один PBI; одна capability — один активный change на волну.
 
-| Фаза | Гейт |
-|---|---|
-| Planning | Goal, PBI Ready, Tier, `openspec validate` |
-| Build | RED-evidence до кода, `verify`, ревью не-автора, T2-артефакты по волне |
-| Review | только Done на preview, TDD/ATDD/T2-evidence, ACCEPT/REJECT |
-| Retro | 1–2 действия с owner, debt/postmortem actions |
-| Close | `verify` + validate + архив, исключения закрыты |
+## Аудит и обновление
 
-### Quality waves
+- **Аудит методологии:** `references/audit.md`; только при материалах,
+  read-only, 1–3 находки с доказательством, owner и метрикой.
+- **Обновление скилла:** `references/upgrade.md`; только между спринтами,
+  по команде владельца, отдельным PR. Версия —
+  `.opencode/skills/scrum-crew/VERSION`; установка — установщиком без
+  `--with-scaffold`. Migration notes — в `CHANGELOG.md` и
+  `docs/runtime/MIGRATION.md`.
 
-Источник — `docs/quality/methodologies.md`; гейты по волнам —
-`references/cycle.md`. Волна 1 сейчас: TDD/ATDD, contract, property,
-threat model, runbook; mutation/SAST/alert/RUM — nightly/исключение.
-Волны 2–3 — по методологии.
-
-## 4. Планирование
-
-0. PO: Tier T0/T1/T2 до оценки/change; T1/T2 — ATDD, T2 —
-   contract/threat/SLO.
-1. PO: цель + порядок; Sprint Goal — один исход; PBI в 4–6 циклов.
-2. Behavior-changing PBI — OpenSpec change; `validate --strict`.
-3. Architect — capability; QA — сценарии; White Hacker — abuse;
-   Designer — UX; Copywriter — голос и сообщения.
-4. SM фиксирует `sprint.md`, `.scrum/README.md`, `INDEX.md`; на задачу —
-   brief.
-
-Направление пусто — стоп и вопрос владельцу.
-
-## 5. Сборка
-
-Волны: контракты → фундамент → вертикальные срезы → полировка.
-
-Durable-папка задачи — `.scrum/sprints/NN/tasks/<id>/`: `brief.md`,
-`handoff.md`, `report.md`, `evidence/`. Worktree — runtime, не источник
-истины; `/tmp` и чат запрещены.
-
-На задачу:
-0. Brief по `assets/brief.md` + read-back; worktree и durable-папка.
-1. RED → GREEN → REFACTOR; worker пишет report/handoff/evidence и
-   возвращает резюме ≤ 10 строк + ссылки.
-2. Оркестратор прогоняет `verify`; reviewer читает brief/report/evidence/
-   PR/diff, проверяет drift и «обещание теста = ссылка на тест».
-3. Rebase → verify → evidence/doc-check → squash-merge → board → trace.
-4. Lease снять, событие с task/pr/commit/artifact.
-
-Мерж без TDD/ATDD-evidence, T2-артефакта текущей волны или doc-change
-запрещён.
-
-### Conflict-aware WIP
-
-- 1–2 код-задачи; WIP 6 — потолок, не цель.
-- Параллель только для независимых; общий файл/контракт — последовательно.
-- Конфликт файлов — сигнал планировщику, не rebase-лотерея.
-- 12 слотов: contract baseline, `owns:`, shared-file czar, contract
-  sentinel, batch merge, circuit breaker. Детали —
-  `references/orchestrator.md`.
-
-## 6. Дейлик
-
-До синка — 3 строки в `daily.md` (`assets/daily.md`): сделано с evidence /
-следующее / блокер. Синк 10 минут: SM сверяет `.scrum/README.md` с
-`state.json`/`board.json` (stale map — impediment), идёт по WIP/блокерам,
-проверяет brief/report/evidence у активных задач. Выход — план цикла;
-смена фазы — обновить карту. Артефакты — в durable-папке, не в `/tmp`.
-
-## 7. Review, retro, close
-
-Review: демо Done, QA прогоняет ATDD; reviewer читает brief/report/
-evidence/PR/diff, проверяет RED-evidence, T2 и drift (старые имена,
-будущее как текущее, обещание теста без ссылки, код vs чистовик).
-PO — ACCEPT/REJECT; REJECT — в бэклог, не переделка спринта.
-
-Retro: 1–2 действия с owner; проверить прошлые действия и postmortem.
-
-Close: задачи `[x]`, `verify`, архив changes, CI зелёный, trace полон;
-долг P3 — owner/срок; P0/P1 — postmortem; исключения закрыты или
-просрочены в P1-долг; `.scrum/README.md` → `CLOSED/done`. Следующий
-спринт — только по команде.
-
-## 8. OpenSpec
-
-Поведение пользователя/API — change; `specs/` — правда, менять только
-через archive. DoR: `validate --strict`; DoD: `verify-change` + archive +
-`validate --all`. Apply — только `tasks.md` и границы change; archive —
-после merge отдельным PR. Одна capability — один change на волну;
-багфикс/рефакторинг/инфра — `No spec change`. Status
-`plan → active → done/superseded`; trace `task → change → PR → review →
-archive`. Подробно — `references/openspec.md`.
-
-## 9. Связь
-
-Шина + sync/focus — 80–90%; council 3–5 ролей — на развилках; continuous —
-P0/красный main/утечка. Каналы: `#sprint`, `#task-N`, `#contract`,
-`#review-N`, `#incident`, `#design`, `#spec`. Вопрос — с адресатом и
-дедлайном, 2 раунда, решение — в артефакт. Подробно —
-`references/communication.md`.
-
-## 10. Автопилот и остановки
-
-Полный автопилот внутри. Человек — только: концепт, прод-релиз/секреты,
-инцидент безопасности, бюджет > 90% / `.scrum/STOP`.
-
-Стоп задачи: 3 неудачи, 3 REJECT, CI красный 2 цикла, конфликт контрактов
-без решателя, анализ опрокинул задачу.
-
-Вопрос: `.scrum/questions/NN.md` + уведомление, завершить ход.
-
-## 10.1. Аудит методологии
-
-Триггер: «аудит методологии» или после 3-го спринта; только при
-материалах (pilot: 1 спринт / 5 merged / retro; full: 3 / 20 / 20
-событий / 2 ретро). Нет — `No audit: insufficient material`. Read-only;
-1–3 находки с доказательством, root cause, owner, метрикой; отчёт —
-`docs/quality/audits/NN-*.md`. Метрики контекста: discovery/activation,
-success, efficiency, errors, drift, durable %, trace, rework, stale
-claims. Оценка — по конечному состоянию. Подробно — `references/audit.md`.
-
-## 11. Куда писать
+## Куда писать
 
 | Что | Куда | Кто |
 |---|---|---|
-| Карта входа | `.scrum/README.md` | SM/оркестратор, границы фаз |
-| Goal, PBI, план, trace | `.scrum/sprints/NN/sprint.md` | SM/PO |
-| Brief / report / handoff / evidence | `.scrum/sprints/NN/tasks/<id>/` | оркестратор / worker |
-| Дейлик / обзор / ретро | `.scrum/sprints/NN/daily.md` / `review.md` / `retro.md` | SM |
-| Review-артефакт | `.scrum/reviews/NN-<task>.md` | reviewer |
+| Карта входа | `.scrum/README.md` | планировщик до run; рантайм во время run; SM на границах спринта |
+| Goal, PBI, trace | `.scrum/sprints/NN/sprint.md` | SM/PO |
+| Brief | `.scrum/sprints/NN/tasks/<id>/brief.md` | планировщик |
+| Отчёт, handoff, evidence | `.scrum/sprints/NN/tasks/<id>/` | worker |
+| Review задачи | `.scrum/reviews/NN-<task>-r<n>.md` | reviewer |
+| Security review | `.scrum/reviews/NN-<task>-security-r<n>.md` | security-reviewer |
+| Вопрос | `.scrum/questions/NN.md` | рантайм по сигналу worker |
+| Human approval | `.scrum/approvals/<task>.json` | `crew-loop approve` |
+| Дейлик, обзор, ретро | `.scrum/sprints/NN/daily.md`, `review.md`, `retro.md` | SM |
+| Состояние, доска, события, бюджет | `.scrum/state.json`, `board.json`, `events.jsonl`, `budget.json` | рантайм во время run; state/board планировщик до run |
 | Поведение | `openspec/specs/`, `openspec/changes/` | PO/Architect/QA |
-| Зачем / как / вид / проверка | `docs/concept`, `docs/stack`, `docs/design`, `docs/quality/` | владельцы зон |
-| Бэклог / направление | `docs/tasks/INDEX.md`, `backlog.md` | PO |
-| Состояние | `.scrum/state.json`, `board.json`, `events.jsonl` | только оркестратор |
+| Архив ручного режима | `legacy/0.7.0/` | никто: не читать |
 
-Правила:
-
-- Один факт — один файл; остальное — ссылки. Чистовик без «возможно».
-- `/tmp`, чат и worktree не источник истины; worktree — runtime.
-- Brief/handoff/report переживают рестарт машины: они в `.scrum/`.
-- В PR задачи — правка host-файла или `No doc change: <причина>`.
-- Событие в `events.jsonl` несёт `task`, `pr`, `commit`, `artifact`, если
-  применимо.
-
-## 12. Чек-лист
+## Чек-лист
 
 - [ ] Init закрыт: Goal, сценарий, метрика, non-goals.
 - [ ] `verify` работает; контракты смержены.
-- [ ] У PBI есть change или «no spec change».
+- [ ] `.scrum/loop.json` настроен; `crew-loop validate` проходит.
+- [ ] У PBI есть change или `No spec change: <причина>`.
+- [ ] Brief'ы имеют обязательный YAML frontmatter; `owns:` и `tier`
+      заполнены; human gates перечислены.
+- [ ] Задачи в `board.json` имеют `status: ready`, `sprint`, `brief`,
+      `depends_on`.
 - [ ] `.scrum/README.md` свежая: phase/sprint/active tasks совпадают с
       `state.json`/`board.json`; ссылки живые.
-- [ ] У задачи durable-папка `.scrum/sprints/NN/tasks/<id>/` с brief,
-      report, handoff, evidence; не `/tmp`.
-- [ ] Brief содержит objective/AC/owns/контракты/non-goals/output format/
-      tools/evidence/stop conditions; read-back записан.
-- [ ] Worker вернул резюме + ссылку; координатор не пересказывает весь
-      отчёт.
-- [ ] У задачи worktree, `owns:`, owner, evidence.
-- [ ] `verify` прогнан оркестратором.
-- [ ] Ревьюер — не автор; читал brief/report/evidence/PR/diff, не логи.
-- [ ] Мерж последовательный; main зелёный.
-- [ ] В review есть drift-проверка: старые имена, будущее как текущее,
-      обещание теста = ссылка на тест.
-- [ ] В PR — правка host-файла или `No doc change: <причина>`.
-- [ ] Trace-таблица в `sprint.md` полна: task → change → PR → review →
-      evidence → status; события несут task/pr/commit/artifact.
-- [ ] WIP conflict-aware: 1–2, потолок 6; общие файлы/контракты —
-      последовательно.
+- [ ] Сборка запускается через `crew-loop run`; ручной диспатч и merge не
+      используются.
+- [ ] Во время run состояние, доска, карта, review и worktree не правятся
+      вручную.
+- [ ] Вопросы закрыты через `crew-loop answer`, human gates — через
+      `crew-loop approve`.
+- [ ] У задачи есть durable-папка `.scrum/sprints/NN/tasks/<id>/` с brief,
+      report, handoff, evidence.
+- [ ] Review-артефакт в `.scrum/reviews/` с task id, round, verdict и
+      blocking; для T2 есть security-review.
+- [ ] `verify` прогнан рантаймом; evidence лежит в `evidence/`.
+- [ ] Мерж последовательный; main зелёный; force push не использовался.
+- [ ] Trace-таблица синхронизирована на обзоре/закрытии.
 - [ ] Change заархивирован; спека обновлена.
-- [ ] Дейлик, review, retro записаны.
-- [ ] Tier T0/T1/T2 записан в PBI/change; T0 не требует TDD/ATDD, e2e
-      и OpenSpec archive.
+- [ ] Дейлик, обзор, ретро записаны.
+- [ ] Tier T0/T1/T2 записан; T0 не требует TDD/ATDD, e2e и archive.
 - [ ] Для T1/T2 есть ATDD happy/error, RED-evidence и e2e главного
       сценария.
-- [ ] T2: threat model, contract/property, runbook/rollback;
-      SLO-дизайн/логи обязательны; mutation/SAST/alert/RUM — по волне.
-- [ ] Field RUM — owner-исключение до публичного запуска.
-- [ ] Merge без evidence запрещён; «тесты зелёные» без RED не принимаются.
-- [ ] Исключение: owner, причина, срок, артефакт; просрочка → P1-долг.
-- [ ] P3-долг имеет owner/срок; P0/P1 — postmortem.
-- [ ] Активная волна сверена с `docs/quality/methodologies.md`.
-- [ ] После 3-го спринта — аудит методологии, если есть материалы.
-- [ ] Обновление скилла — отдельным PR между спринтами; `VERSION`
-      совпадает с target.
-- [ ] Следующий спринт не начат без команды.
+- [ ] T2: threat model, contract/property, runbook/rollback; SLO/логи;
+      security-review APPROVE.
+- [ ] Долг P3 имеет owner/срок; P0/P1 — postmortem; исключения закрыты.
+- [ ] Следующий спринт не начат без команды владельца.
 
-## 13. Файлы
+## Файлы
 
-`references/`: init, upgrade, scrum, roles, copywriting, cycle,
-orchestrator, context, communication, openspec, git-quality,
-failure-modes, audit.
-`scripts/`: `slop-check.sh` — ловит штампы и давление; `motif-check.sh` —
-повторяющиеся мотивы по корпусу текстов.
-`assets/`: context, brief, report, sprint, daily, review, retro, handoff,
-pr, audit; `task` — deprecated stub.
-`runtime/`: детерминированный рантайм контрольного цикла `crew-loop`.
-`VERSION`: установленная версия скилла.
+- `references/` — init, upgrade, scrum, roles, copywriting, cycle,
+  context, communication, openspec, git-quality, failure-modes, audit.
+- `assets/` — context, brief, report, sprint, daily, review, review-task,
+  retro, handoff, audit.
+- `runtime/` — `crew-loop`: единственный контрольный цикл сборки.
+- `scripts/` — `slop-check.sh`, `motif-check.sh`.
+- `legacy/0.7.0/` — архив ручного режима; не читать.
+- `VERSION` — установленная версия скилла.

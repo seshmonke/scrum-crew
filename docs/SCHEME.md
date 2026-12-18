@@ -1,107 +1,114 @@
 # Схема работы scrum-crew
 
-Карта, не склад. Детали — в `references/` скилла; здесь — связи между
-входом, циклом, задачей и артефактами.
+Карта, не склад. Детали — в `references/` скилла и `docs/runtime/`. Сборку
+задач исполняет `crew-loop`; активный скилл ведёт Init, планирование и
+церемонии. Ручной режим до v0.8.0 — архив в
+`.opencode/skills/scrum-crew/legacy/0.7.0/`, активным агентом не читается.
 
 ## 1. Вход и контекст
 
 ```mermaid
 flowchart TD
-  A["AGENTS.md<br/>проект: правила, команды"] --> B[".scrum/README.md<br/>phase, sprint, goal, gate, tasks"]
-  B --> S["state.json<br/>phase, cycle, stop"]
-  B --> Bd["board.json<br/>owner, PR, status"]
+  A["AGENTS.md<br/>проект: правила, команды"] --> B[".scrum/README.md<br/>phase, sprint, active tasks, active run"]
+  B --> S["state.json<br/>phase, sprint, active_run"]
+  B --> Bd["board.json<br/>задачи, статус, PR, зависимости"]
   B --> Sp["sprint.md<br/>Goal, PBI, trace"]
-  B --> Br["tasks/id/brief.md<br/>objective, AC, owns, evidence"]
-  Br --> Ch["openspec change<br/>или No spec change"]
-  Br --> Dod["docs/quality/dod.md<br/>Done"]
-  Br --> Ev["report.md + evidence/<br/>RED/GREEN, checks"]
-  Ev --> Rv["review artifact<br/>task id + PR + drift"]
-  Rv --> Pr["PR + merge train"]
+  Br["brief.md<br/>frontmatter + AC, owns, evidence"] --> Ch["openspec change<br/>или No spec change"]
+  Br --> Dod["docs/quality/dod.md"]
+  Br --> Ev["report.md + evidence/<br/>+ review"]
+  Ev --> Rt["crew-loop<br/>гейты, ревью, merge"]
 ```
 
-- Навигация — два уровня: `AGENTS.md` (проект) → `.scrum/README.md`
-  (спринт). Задача — `brief.md`, контекстный пакет.
-- `.scrum/README.md` пишет только SM/оркестратор на границах фаз; stale
-  phase или битая ссылка — провал гейта.
+- Навигация — два уровня: `AGENTS.md` → `.scrum/README.md`; задача —
+  `brief.md` с обязательным YAML frontmatter.
+- Карту до run готовит планировщик, во время run обновляет только
+  `crew-loop`, на границах церемоний после run — SM.
 - Ответ нового агента — ≤ 3 ссылки: README → brief → change/`No spec
-  change`; evidence лежит по ссылке из brief/report.
+  change`; evidence лежит в task-папке и `.scrum/runs/` (чекпоинты).
 
-## 2. Цикл
+## 2. Жизненный цикл спринта
 
 ```mermaid
 stateDiagram-v2
   [*] --> INIT
-  INIT --> PLANNING: product gate
-  PLANNING --> READY: DoR
-  READY --> BUILDING
-  BUILDING --> BLOCKED
-  BLOCKED --> BUILDING
-  BUILDING --> REVIEW: evidence
-  REVIEW --> RETRO: ACCEPT
-  REVIEW --> BUILDING: REJECT
+  INIT --> PLANNING: product + delivery gate
+  PLANNING --> READY: briefs + board ready + validate
+  READY --> BUILDING: crew-loop run
+  BUILDING --> REVIEW: run finished
+  REVIEW --> RETRO: PO ACCEPT
+  REVIEW --> PLANNING: PO REJECT / новые задачи
   RETRO --> CLOSED
-  BUILDING --> ESCALATED: stop
+  BUILDING --> PAUSED: вопрос / gate / лимит / бюджет
+  PAUSED --> BUILDING: answer / approve / resume
 ```
 
 - Спринт = 4–6 циклов по 60–90 минут; дейлик — на границе цикла.
-- В работе 1–2 код-задачи; WIP 6 — потолок, не цель. Общие файлы и
-  контракты — последовательно.
-- Один мерж за раз; следующий PR — после зелёного `main`.
+- `crew-loop` исполняет одну задачу за раз; параллельный merge запрещён.
+- Ручной диспатч, worktree, merge train, ретраи и STOP в активном скилле
+  не выполняются.
 
-## 3. Задача
+## 3. Задача в crew-loop
 
 ```mermaid
 sequenceDiagram
-  participant O as Orchestrator
-  participant W as Worker
-  participant R as Reviewer
-  participant G as GitHub
-  O->>O: brief + read-back gate
-  O->>W: brief + 2-5 links
-  W->>W: RED/GREEN + report/evidence
-  W-->>O: summary + links
-  O->>O: verify
-  O->>R: brief/report/evidence/PR/diff
-  R->>R: drift + test promise
-  R-->>O: review artifact
-  O->>G: rebase/verify/squash-merge
-  O->>O: trace/event/board
+  participant R as crew-loop
+  participant G as Git worktree
+  participant W as Worker (OpenCode)
+  participant V as Verify/RED
+  participant Rev as Reviewer (OpenCode)
+  participant GH as GitHub/local main
+
+  R->>G: worktree add -b task/<id>-<slug>
+  R->>W: brief + owns + артефакты
+  W-->>R: exit code + report/handoff/evidence
+  R->>G: commit изменений задачи
+  R->>V: owns, protected, размер, RED, verify
+  V-->>R: exit code + evidence
+  R->>Rev: brief, diff, report, evidence
+  Rev-->>R: .scrum/reviews/NN-<task>-r<n>.md
+  R->>V: rebase/merge base + повторный verify
+  R->>GH: push + PR + label + checks
+  R->>GH: squash-merge
+  R->>R: board done, events, cleanup worktree
 ```
 
-- Brief: objective, AC, owns, контракты, non-goals, output format,
-  tools/sources, evidence, stop conditions. Без read-back задача не начата.
-- Worker пишет `report.md`, `handoff.md`, `evidence/`; координатору —
-  резюме ≤ 10 строк + ссылки.
-- Reviewer читает артефакты, PR и diff, а не логи; проверяет drift и
-  «обещание теста = ссылка на тест».
+- `brief.md` содержит `task`, `sprint`, `slug`, `tier`, `change`, `owns`,
+  `human_gates`.
+- Worker пишет `report.md`, `handoff.md`, `evidence/`, `question.md`; не
+  делает commit/push/PR/merge.
+- Reviewer пишет строгий YAML frontmatter: `task`, `verdict`, `pr`,
+  `round`, `reviewer`, `blocking`; `pr: null` до создания PR.
+- T2 требует security-reviewer и файл `-security-r<n>.md` с APPROVE.
+- Вопрос — `.scrum/questions/NN.md` и `crew-loop answer`; human gate —
+  `.scrum/approvals/<task>.json` и `crew-loop approve`.
 
 ## 4. Артефакты и владельцы
 
 | Артефакт | Путь | Владелец |
 |---|---|---|
 | Правила проекта | `AGENTS.md` | владелец/Architect |
-| Карта спринта | `.scrum/README.md` | SM/оркестратор |
-| Состояние | `.scrum/state.json`, `board.json`, `events.jsonl` | только оркестратор |
+| Карта входа | `.scrum/README.md` | планировщик до run; `crew-loop` во время run; SM после run |
+| Состояние | `.scrum/state.json`, `board.json`, `events.jsonl`, `budget.json` | `crew-loop` во время run; state/board до run — планировщик |
 | Файл спринта | `.scrum/sprints/NN/sprint.md` | SM |
-| Brief задачи | `.scrum/sprints/NN/tasks/<id>/brief.md` | оркестратор |
+| Brief задачи | `.scrum/sprints/NN/tasks/<id>/brief.md` | планировщик |
 | Report / handoff / evidence | `.scrum/sprints/NN/tasks/<id>/` | worker |
-| Review | `.scrum/reviews/NN-<task>.md` | reviewer |
+| Task review | `.scrum/reviews/NN-<task>-r<n>.md` | reviewer |
+| Security review | `.scrum/reviews/NN-<task>-security-r<n>.md` | security-reviewer |
+| Обзор спринта | `.scrum/sprints/NN/review.md` | SM/PO |
 | Поведение | `openspec/specs/`, `openspec/changes/` | PO/Architect/QA |
-| Голос и тексты | `docs/design/content.md`, `docs/design/messaging.md`, `docs/design/motifs.md` | Copywriter |
-| Зачем / как / вид / проверка | `docs/concept`, `docs/stack`, `docs/design`, `docs/quality/` | владельцы зон |
+| Архив ручного режима | `.opencode/skills/scrum-crew/legacy/0.7.0/` | не читать |
 
 ## 5. Гейты
 
 | Гейт | Что проверяется |
 |---|---|
-| Init | Goal, сценарий, метрика, non-goals; `verify`; preview; `.scrum/README.md` в `INIT` |
-| Planning | DoR, change/`No spec change`, Tier, `openspec validate --strict` |
-| Build | RED-evidence, `verify`, ревью не-автора, T2-артефакты текущей волны |
-| Review | Done на preview, ATDD, drift, copy/motif, `No doc change`/host-doc, ACCEPT/REJECT |
-| Close | `verify`, archive, trace полон, README → `CLOSED/done`, долг/postmortem закрыты |
+| Init | Goal, сценарий, метрика, non-goals; `verify`; preview; `crew-loop validate` |
+| Planning | DoR, change/`No spec change`, Tier, brief frontmatter, board `ready`, `openspec validate --strict`, `crew-loop --dry-run` |
+| Build | `crew-loop`: owns, protected, артефакты, RED-evidence, verify, review APPROVE, T2 security |
+| Review | Done на preview, ATDD, drift, trace синхронизирован из board/events/reviews, ACCEPT/REJECT |
+| Close | `verify`, `openspec validate --all --strict`, archive, trace полон, README → `CLOSED/done` |
 
-Гейт — команда + exit code + evidence. «Зелёно» без вывода не
-принимается.
+Гейт — команда + exit code + evidence. «Зелёно» без вывода не принимается.
 
 ## 6. Свежесть
 
@@ -110,20 +117,23 @@ sequenceDiagram
 - `plan` → `active` переводит PR реализации; `done` — после merge/verify.
 - PR задачи: правка host-файла или `No doc change: <причина>`.
 - Один факт — один файл; карта, sprint и review ссылаются, не копируют.
+- `crew-loop validate` проверяет свежесть карты и ссылки.
 
 ## 7. Что не читать
 
 - `events.jsonl` как нарратив — только `tail`/`grep` по событию.
+- `legacy/` — архив ручного режима до v0.8.0.
 - Весь репозиторий, чужие task-папки, старые спринты.
 - `/tmp`, чат и логи сессий как источник истины.
 - Копии метрик, размеров и API — читай источник.
 
 ## Куда дальше
 
-- Вход и контекст — `../.opencode/skills/scrum-crew/references/context.md`
-- Оркестратор, WIP, merge train — `../.opencode/skills/scrum-crew/references/orchestrator.md`
-- OpenSpec, статусы, drift — `../.opencode/skills/scrum-crew/references/openspec.md`
-- Аудит и метрики — `../.opencode/skills/scrum-crew/references/audit.md`
+- Контекст — `../.opencode/skills/scrum-crew/references/context.md`
+- Цикл и церемонии — `../.opencode/skills/scrum-crew/references/cycle.md`
+- OpenSpec — `../.opencode/skills/scrum-crew/references/openspec.md`
+- Аудит — `../.opencode/skills/scrum-crew/references/audit.md`
+- Рантайм — `runtime/README.md`, `runtime/ARCHITECTURE.md`,
+  `runtime/CONTRACTS.md`, `runtime/OPERATIONS.md`
 - Шаблоны — `../.opencode/skills/scrum-crew/assets/sprint.md`,
-  `brief.md`, `report.md`, `review.md`
-- Raptor-поколения — `RAPTOR-SKILL.md`
+  `brief.md`, `review.md`, `review-task.md`

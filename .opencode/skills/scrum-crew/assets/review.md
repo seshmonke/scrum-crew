@@ -1,24 +1,35 @@
-# Review: Спринт NN / Task <id>
+# Review: Спринт NN
 
-> **Context:** `status: active` · `updated: YYYY-MM-DD` · `owner: reviewer` ·
-> `sprint: NN` · `task: <id>` · `change: <id | No spec change: причина>` ·
-> links: [brief](../sprints/NN/tasks/<id>/brief.md) ·
-> [report](../sprints/NN/tasks/<id>/report.md) · [PR](…)
+> **Context:** `status: active` · `updated: YYYY-MM-DD` · `owner: SM/PO` ·
+> `sprint: NN` · `task: —` · `change: —` ·
+> links: [README](../README.md) · [board](../board.json) · [sprint](sprint.md)
+
+Шаблон обзора спринта — `.scrum/sprints/NN/review.md`. Это церемония после
+run, а не task-review рантайма. Task-review артефакты лежат в
+`.scrum/reviews/NN-<task>-r<n>.md` (и
+`NN-<task>-security-r<n>.md` для T2).
 
 ## Инкремент
 
-- Task:
-- PR:
-- Change:
-- Brief:
-- Report:
-- Evidence:
+- Sprint Goal:
+- Done-задачи (из `board.json`):
+- PR/merge:
 - Preview:
+
+Демо только Done-инкремента на preview.
 
 ## Демо-сценарий
 
 1. …
 2. …
+
+## Проверка задач
+
+- [ ] У Done-задач есть APPROVE в `.scrum/reviews/` (для T2 — и
+      security-APPROVE).
+- [ ] Нет открытых blocking-находок.
+- [ ] Evidence и trace доступны по ссылкам.
+- [ ] `verify` зелёный на main.
 
 ## Drift check
 
@@ -27,14 +38,15 @@
 - [ ] Обещание теста = ссылка на тест.
 - [ ] Код и чистовик совпадают.
 - [ ] Для пользовательских текстов — Copywriter review и
-  `scripts/slop-check.sh`.
+      `scripts/slop-check.sh`.
 - [ ] Мотив и слова-подписи не повторяют предыдущие тексты;
-  `scripts/motif-check.sh` чист.
+      `scripts/motif-check.sh` чист.
 - [ ] Метрики/размеры/API не скопированы, а взяты из источника.
 - [ ] В PR — host-doc обновлён или `No doc change: <причина>`.
-- [ ] Trace task → change → PR → review → evidence → status полон.
+- [ ] Trace task → change → PR → review → evidence → status полон и
+      синхронизирован SM из `board.json` и `events.jsonl`.
 
-## Вердикты
+## Вердикты специалистов
 
 - QA:
 - Security:
@@ -44,17 +56,6 @@
 - Copywriter:
 - User Proxy (hypothesis):
 
-## Вердикт Methodology
-
-- TDD/ATDD:
-- T2-артефакты:
-- Долг:
-- Postmortem:
-- Исключения:
-- Drift:
-- Durable artifacts:
-Вердикт: PASS / REQUEST_CHANGES
-
 ## Решение PO
 
 ACCEPT / REJECT
@@ -63,4 +64,4 @@ ACCEPT / REJECT
 
 ## Новые задачи
 
-- [ ] P1. … (источник: review N, task <id>)
+- [ ] P1. … (источник: review, task <id>)

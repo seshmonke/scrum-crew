@@ -10,9 +10,8 @@ Durable-путь: `.scrum/sprints/NN/tasks/<id>/handoff.md`. Worktree, ветк�
 ## Сделано
 
 - Файлы:
-- Коммит:
-- PR:
 - Evidence: [evidence/](evidence/)
+- Коммит/PR: создаёт рантайм; worker их не заполняет.
 
 ## Осталось
 

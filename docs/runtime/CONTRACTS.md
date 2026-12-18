@@ -10,11 +10,11 @@
 | Файл | Кто пишет | Когда |
 |---|---|---|
 | `.scrum/loop.json` | человек / `crew-loop init` | до запуска |
-| `.scrum/state.json` | только рантайм | каждый переход и persist |
-| `.scrum/board.json` | только рантайм во время run; планировщик до run | выбор, смена статуса, финал |
-| `.scrum/events.jsonl` | только рантайм | каждое событие, append + fsync |
+| `.scrum/state.json` | рантайм во время run; планировщик/SM вне run | каждый переход и persist; phase на границах спринта |
+| `.scrum/board.json` | рантайм во время run; планировщик до run | выбор, смена статуса, финал |
+| `.scrum/events.jsonl` | только рантайм; SM дописывает close-событие вне run | каждое событие, append + fsync |
 | `.scrum/budget.json` | только рантайм | после каждого шага и persist |
-| `.scrum/README.md` | только рантайм | каждый persist (границы шагов и фаз) |
+| `.scrum/README.md` | рантайм во время run; планировщик до run; SM на границах церемоний после run | каждый persist и границы фаз |
 | `.scrum/runs/<run-id>/run.json` | только рантайм | до и после каждого шага |
 | `.scrum/locks/run.lock` | только рантайм | захват, heartbeat, освобождение |
 | `.scrum/sprints/NN/tasks/<id>/brief.md` | планировщик до run | до выбора задачи |

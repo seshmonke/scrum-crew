@@ -1,5 +1,24 @@
 # Инициализация проекта
 
+## Содержание
+
+- 0.1. Определение продукта
+- Product Goal
+- Пользователь
+- Главный сценарий
+- Метрика
+- Скоуп v1
+- Non-goals
+- Ограничения
+- Риски и гипотезы
+- Открытые вопросы
+- 0.2. Технический фундамент
+- 0.3. Delivery setup
+- 0.4. Первый change: walking skeleton
+- Чек-лист инициализации
+- Антипаттерны
+
+
 Это **стадия 0**, а не спринт. Пока она не закрыта, спринт не начинается.
 Цель — определить продукт и фундамент, а не написать код.
 
@@ -124,15 +143,20 @@ preview открывается; секретов в репозитории не�
 1. GitHub-репозиторий, `main` защищён.
 2. Required checks: `verify`, `review-gate`, `security`.
 3. 1 approval от не-автора; linear history; force push запрещён.
-4. Merge train (для личного приватного репо — скрипт оркестратора).
-5. `.scrum/` инициализирован: state, board, budget, events, `README.md`
-   по `assets/context.md` с Init-ссылками (state → board → product →
-   INDEX → DoD → openspec); sprint/brief появляются в Planning.
-6. `openspec init --tools opencode --scope project`.
+4. Node.js 26+ установлен; `crew-loop` установлен вместе со скиллом.
+5. `.scrum/` инициализирован: `crew-loop init` создаёт state, board,
+   budget, events, `loop.json`; `README.md` — по `assets/context.md` с
+   Init-ссылками (state → board → product → INDEX → DoD → openspec);
+   sprint/brief появляются в Planning.
+6. В `.scrum/loop.json` заполнить `commands.verify`, `commands.verifyT0`
+   (если нужен), `commands.redProbe`, `agent.opencode.*`, `git.*`,
+   `github.*`; при необходимости — `crew-loop init --force` только для
+   перезаписи `loop.json`.
+7. `openspec init --tools opencode --scope project`.
 
-**Гейт:** нельзя запушить в `main` в обход PR; CI видит PR; `openspec
-validate --all --strict` проходит; `.scrum/README.md` существует, phase
-`INIT`, ссылки живые.
+**Гейт:** нельзя запушить в `main` в обход PR; CI видит PR;
+`openspec validate --all --strict` проходит; `.scrum/README.md`
+существует, phase `INIT`, ссылки живые; `crew-loop validate` проходит.
 
 ## 0.4. Первый change: walking skeleton
 
@@ -161,7 +185,8 @@ healthcheck → один экран → один API → одно чтение/�
 - [ ] `verify` работает.
 - [ ] CI + preview.
 - [ ] Защищённый `main` + review-gate.
-- [ ] `.scrum/` и `openspec/` инициализированы.
+- [ ] `.scrum/` и `openspec/` инициализированы; `.scrum/loop.json` настроен.
+- [ ] `crew-loop validate` проходит.
 - [ ] `.scrum/README.md` — карта входа, phase `INIT`, ссылки живые.
 - [ ] Первый change создан и оценён.
 - [ ] Владелец дал команду на Sprint 1.

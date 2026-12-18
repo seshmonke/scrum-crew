@@ -4,17 +4,19 @@
 Одна команда, 15 ролей, спринт 4–8 часов, OpenSpec для поведения,
 монорепозиторий, последовательный merge train.
 
-Статус: **v0.7.0**. Продукт и стек не входят — они определяются на стадии
-Init в каждом проекте.
+Статус: **v0.8.0**. Продукт и стек не входят — они определяются на стадии
+Init в каждом проекте. Сборку задач исполняет `crew-loop`; ручной
+LLM-оркестратор архивный (`legacy/0.7.0`).
 
 ## Что даёт
 
 - **Init как стадия 0:** продукт → стек → delivery → walking skeleton.
   Код не пишется, пока не определены Goal, пользователь, сценарий,
   метрика и non-goals.
-- **Карта входа:** `.scrum/README.md` — phase, sprint, goal, next gate,
-  active tasks и 5–6 ссылок. Субагент стартует с карты и brief задачи, а
-  не с корня репозитория.
+- **Карта входа:** `.scrum/README.md` — phase, sprint, active tasks,
+  active run и ссылки; до run её готовит планировщик, во время run
+  обновляет `crew-loop`, после — SM. Субагент стартует с карты и brief
+  задачи, а не с корня репозитория.
 - **Durable task workspace:** `.scrum/sprints/NN/tasks/<id>/` с brief,
   report, handoff и evidence. Переживает рестарт машины; `/tmp` и чат —
   не хранилище.
@@ -30,8 +32,8 @@ Init в каждом проекте.
   мотивов, гейт против слопа и `scripts/slop-check.sh`.
 - **OpenSpec:** каждый behavior-changing PBI = change с proposal, delta
   specs, design и tasks; ревью намерения до кода.
-- **12 слотов в коде** с contract baseline, file ownership, shared-file
-  czar и circuit breaker.
+- **Последовательная сборка:** `crew-loop` исполняет одну задачу за раз,
+  contract baseline, file ownership и circuit breaker.
 - **Связь:** структурированная шина + sync/focus, design council на
   развилках, continuous только для инцидентов.
 - **Аудит методологии:** on-demand мета-роль, только при наличии
@@ -41,19 +43,19 @@ Init в каждом проекте.
   Copywriter — постоянная роль: голос нужен каждому PBI, где есть текст.
 - **Безопасность:** автор ≠ ревьюер, least privilege, нет прод-доступа,
   гейты командами, а не мнениями.
-- **Рантайм `crew-loop`:** детерминированный контрольный цикл на TypeScript
-  (Node 26+, без сборки и runtime-зависимостей): выбор задачи, ретраи,
-  гейты, ревью, merge train, бюджет, `resume`, `STOP`. LLM работает только
-  внутри сессий worker/reviewer.
+- **Рантайм `crew-loop`:** единственный контрольный цикл сборки на
+  TypeScript (Node 26+, без сборки и runtime-зависимостей): выбор задачи,
+  ретраи, гейты, ревью, merge train, бюджет, `resume`, `STOP`. LLM работает
+  только внутри сессий worker/reviewer; активный скилл ведёт Init,
+  планирование и церемонии.
 
 ## Требования
 
 - [OpenCode](https://opencode.ai/) — скиллы и субагенты.
 - [OpenSpec](https://openspec.dev/) 2.2+ — `openspec` в PATH.
 - Git.
+- Node.js 26+ — обязателен для активного скилла и `crew-loop`.
 - GitHub CLI `gh` — опционально, для PR и merge train.
-- Node.js 26+ — только для рантайма `crew-loop`; ручной режим скилла работает
-  без Node.js. OpenSpec ставится standalone.
 
 ## Установка
 
@@ -143,7 +145,8 @@ openspec init --tools opencode --scope project
 
 1. Product Goal, пользователь, главный сценарий, метрика, non-goals.
 2. Стек, ADR, `verify`, CI, preview.
-3. Репозиторий, защищённый `main`, merge train, `.scrum/`.
+3. Репозиторий, защищённый `main`, merge train, `.scrum/`;
+   `crew-loop init`, `.scrum/loop.json`, `crew-loop validate`.
 4. Первый change — walking skeleton.
 
 Затем:
@@ -154,9 +157,9 @@ openspec init --tools opencode --scope project
 
 ## Рантайм контрольного цикла
 
-В v0.7.0 добавлен `crew-loop` — детерминированный рантайм в
-`.opencode/skills/scrum-crew/runtime/`. Он исполняет тот же цикл кодом:
-задачи из `board.json`, worktree, worker/reviewer через `opencode run`,
+С v0.8.0 `crew-loop` — единственный контрольный цикл сборки. Он лежит в
+`.opencode/skills/scrum-crew/runtime/` и исполняет цикл кодом: задачи из
+`board.json`, worktree, worker/reviewer через `opencode run`,
 verify/RED-проба, строгий frontmatter ревью, merge train, бюджет,
 `resume`, вопросы и human gates. Установщик копирует runtime вместе с
 `.opencode/`.
@@ -169,8 +172,10 @@ node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint 1 --dry-run
 node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint 1
 ```
 
-Рантайм включается только при наличии `.scrum/loop.json` и не меняет
-ручной режим скилла. Документация:
+Скилл ведёт Init, планирование и церемонии; сборка без
+`.scrum/loop.json` не стартует. Ручной LLM-оркестратор архивный: его
+инструкции лежат в `.opencode/skills/scrum-crew/legacy/0.7.0/` и не
+читаются активным агентом. Документация:
 
 - `docs/runtime/README.md` — зачем и quick start;
 - `docs/runtime/CLI.md`, `CONFIG.md`, `OPERATIONS.md` — команды, ключи,
@@ -186,6 +191,9 @@ node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint 1
 В OpenCode: команда «обнови скилл» → режим Upgrade. Подробная процедура —
 `.opencode/skills/scrum-crew/references/upgrade.md`; migration notes
 v0.4.0 → v0.5.0 — в `CHANGELOG.md` и разделе 9.1 `upgrade.md`.
+v0.8.0 — ручной режим архивный, активный скилл ведёт планирование и
+церемонии, сборка только через `crew-loop`; migration —
+`docs/runtime/MIGRATION.md`.
 v0.7.0 — рантайм `crew-loop`; migration — `docs/runtime/MIGRATION.md`.
 v0.6.1 — журнал мотивов и `motif-check.sh`, migration не требуется.
 v0.6.0 — роль Copywriter и анти-слоп-гейт.
@@ -195,7 +203,7 @@ v0.6.0 — роль Copywriter и анти-слоп-гейт.
 и код проекта. После обновления удалите старые папки скилла и обновите
 `opencode.json`, если в нём были старые skill-id.
 
-### Установка обновления до v0.7.0
+### Установка обновления до v0.8.0
 
 Обновляйте скилл между спринтами, отдельным PR, без `--with-scaffold`.
 Сначала остановите активный ран `crew-loop`, если он есть.
@@ -204,7 +212,7 @@ Ubuntu / macOS / WSL:
 
 ```bash
 git -C /path/to/scrum-crew fetch --tags
-git -C /path/to/scrum-crew checkout v0.7.0
+git -C /path/to/scrum-crew checkout v0.8.0
 cd /path/to/your-project
 /path/to/scrum-crew/install.sh .
 ```
@@ -213,7 +221,7 @@ Windows PowerShell:
 
 ```powershell
 git -C C:\path\to\scrum-crew fetch --tags
-git -C C:\path\to\scrum-crew checkout v0.7.0
+git -C C:\path\to\scrum-crew checkout v0.8.0
 cd C:\path\to\your-project
 C:\path\to\scrum-crew\install.cmd -Target .
 ```
@@ -221,15 +229,27 @@ C:\path\to\scrum-crew\install.cmd -Target .
 Проверка после установки:
 
 ```bash
-cat .opencode/skills/scrum-crew/VERSION   # 0.7.0
+cat .opencode/skills/scrum-crew/VERSION   # 0.8.0
 node .opencode/skills/scrum-crew/runtime/src/cli.ts --help
+test ! -e .opencode/skills/scrum-crew/legacy/0.7.0/SKILL.md
 ```
 
-Если в проекте осталась папка `.opencode/skills/sprint-crew/`, удалите её.
-Затем при необходимости включите рантайм по `docs/runtime/MIGRATION.md`:
-`crew-loop init`, заполнить `.scrum/loop.json`, добавить frontmatter в brief'ы,
-выполнить `validate` и `run --dry-run`. Для отката установите предыдущий тег
-тем же установщиком.
+Удалите устаревшие активные файлы, перенесённые в архив:
+
+```bash
+rm -f \
+  .opencode/skills/scrum-crew/references/orchestrator.md \
+  .opencode/skills/scrum-crew/assets/pr.md \
+  .opencode/skills/scrum-crew/assets/task.md
+rm -rf .opencode/skills/sprint-crew
+```
+
+Затем выполните миграцию по `docs/runtime/MIGRATION.md`: `crew-loop init`
+(если конфига ещё нет), заполнить `.scrum/loop.json`, добавить YAML
+frontmatter в brief'ы, перевести нужные задачи в `ready`, выполнить
+`validate` и `run --dry-run`. Архив
+`.opencode/skills/scrum-crew/legacy/0.7.0/` не читается активным агентом.
+Для отката установите тег `v0.7.0` тем же установщиком.
 
 ## Структура
 
@@ -239,18 +259,17 @@ node .opencode/skills/scrum-crew/runtime/src/cli.ts --help
     SKILL.md              # вход: режимы, цикл, гейты
     VERSION               # установленная версия
     references/
-      init.md             # стадия 0: продукт, стек, delivery
+      init.md             # стадия 0: продукт, стек, delivery, crew-loop
       upgrade.md          # обновление скилла в проекте
       scrum.md            # правила и артефакты
       roles.md            # 15 ролей + on-demand
       copywriting.md      # голос, анти-слоп, инструменты, обучение
-      cycle.md            # церемонии и шаги
-      orchestrator.md     # состояние, диспатч, merge train
+      cycle.md            # планирование, церемонии, обзор, ретро, close
       context.md          # карта входа, progressive disclosure, brief
       communication.md    # шина и протоколы
       openspec.md         # change-поток и гейты
-      git-quality.md      # ветки, PR, безопасность, a11y/perf
-      failure-modes.md    # сбои и восстановление
+      git-quality.md      # качество, безопасность, a11y/perf, review
+      failure-modes.md    # сбои контекста и эскалации crew-loop
       audit.md            # мета-аудит: готовность, скоринг, находки
     scripts/
       slop-check.sh       # проверка готового текста на штампы и давление
@@ -262,7 +281,11 @@ node .opencode/skills/scrum-crew/runtime/src/cli.ts --help
       test/               # node:test, fake-адаптер, fixture-тесты
       examples/           # loop.json и fixture-проект
     assets/               # context, brief, report, sprint, daily, review,
-                          # retro, handoff, pr, audit; task — deprecated stub
+                          # review-task, retro, handoff, audit
+    legacy/               # архив ручного режима; активный агент не читает
+      README.md
+      0.7.0/              # полный снимок SKILL-0.7.0, references, assets,
+                          # agents, docs/SCHEME-0.7.0
   agents/
     scrum-orchestrator.md
     scrum-worker.md
@@ -282,13 +305,13 @@ install.sh
 ## Как это работает
 
 ```
-Init → Sprint 1 → Review → Retro → Sprint 2 → …
+Init → Planning → crew-loop run → Review → Retro → Close → Sprint 2 → …
 ```
 
 Спринт:
 
 ```
-PLANNING → READY → BUILDING ⇄ BLOCKED → REVIEW → RETRO → CLOSED
+INIT → PLANNING → READY → BUILDING (crew-loop) → REVIEW → RETRO → CLOSED
 ```
 
 Схема работы — `docs/SCHEME.md`: вход, цикл, задача, артефакты, гейты.
@@ -304,9 +327,13 @@ AGENTS.md                                  проект
 .scrum/sprints/NN/tasks/<id>/brief.md      задача: AC, owns, evidence
 ```
 
-- `.scrum/README.md` пишет только SM/оркестратор на границах фаз. Это
-  ссылки и снимок, не склад фактов.
-- Brief/report/handoff/evidence живут в task-папке; worktree — runtime.
+- `.scrum/README.md` до run готовит планировщик, во время run обновляет
+  только `crew-loop`, на границах церемоний после run — SM. Это ссылки и
+  снимок, не склад фактов.
+- Brief/report/handoff/evidence живут в task-папке с frontmatter; во время
+  run чекпоинты лежат в `.scrum/runs/<id>/checkpoints/`.
+- Task review — `.scrum/reviews/NN-<task>-r<n>.md` со строгим frontmatter;
+  T2 требует security-review.
 - PR задачи правит host-файл или пишет `No doc change: <причина>`.
 - Ревью проверяет drift и «обещание теста = ссылка на тест».
 - Dry-run пример — `.scrum/sprints/99/` в репозитории скилла.
@@ -415,8 +442,8 @@ Copywriter — постоянная роль, не on-demand: голос нуж�
 - Синтетический пользователь не заменяет живую проверку владельца.
 - Рантайм `crew-loop` исполняет одну задачу за раз, поддерживает только
   транспорт `opencode run` и требует Node.js 26+.
-- Ручной режим без `.scrum/loop.json` по-прежнему держит дисциплину на
-  инструкциях скилла.
+- Ручной LLM-оркестратор архивный и не поддерживается; его инструкции
+  сохранены в `legacy/0.7.0` только для истории и отката.
 
 ## Лицензия
 

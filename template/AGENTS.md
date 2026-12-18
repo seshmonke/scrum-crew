@@ -19,8 +19,10 @@
    сценарий, метрика, скоуп, non-goals, риски.
 2. Выбрать стек, записать ADR в `docs/stack/adr/`.
 3. Настроить `verify`, CI, preview, защищённый `main`.
-4. Создать первый OpenSpec change — walking skeleton.
-5. Только после этого — команда на Sprint 1.
+4. Установить Node.js 26+, выполнить `crew-loop init`, заполнить
+   `.scrum/loop.json` и пройти `crew-loop validate`.
+5. Создать первый OpenSpec change — walking skeleton.
+6. Только после этого — команда на Sprint 1.
 
 Подробно — скилл `scrum-crew`, `references/init.md`.
 
@@ -33,7 +35,10 @@
    него. Не весь репозиторий.
 4. `docs/tasks/INDEX.md` — направление и бэклог; `docs/quality/dod.md` —
    что считается Done.
-5. Для спринта — загрузить скилл `scrum-crew` и следовать ему.
+5. Скилл `scrum-crew` ведёт Init, планирование и церемонии; сборку задач
+   исполняет только `crew-loop`:
+   `node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint N`.
+   Ручной контрольный цикл архивный, его инструкции в `legacy/` не читать.
 6. Для изменения поведения — OpenSpec change, а не прямая правка
    `openspec/specs/`.
 7. Для обновления скилла — команда «обнови скилл», отдельный PR между
@@ -44,13 +49,17 @@
 
 - Два уровня навигации: `AGENTS.md` (проект) → `.scrum/README.md`
   (спринт); задача — `brief.md` как контекстный пакет.
-- `.scrum/README.md` пишет только SM/оркестратор на границах фаз. Это
-  карта: снимок phase/sprint/goal/gate/active tasks + ссылки. Факты — в
-  host-файлах; копии запрещены.
-- Устаревшая фаза или битая ссылка в карте — провал гейта.
-- Durable-папка задачи — `.scrum/sprints/NN/tasks/<id>/`: `brief.md`,
-  `report.md`, `handoff.md`, `evidence/`. Worktree, `/tmp` и чат — runtime,
-  не источник истины.
+- `.scrum/README.md` до run готовит планировщик, во время run обновляет
+  только `crew-loop`, на границах церемоний после run — SM. Это карта:
+  снимок phase/sprint/active tasks/active run + ссылки. Факты — в
+  host-файлах; копии запрещены. Во время активного run состояние, доску,
+  карту, review и worktree вручную не править.
+- Устаревшая фаза или битая ссылка в карте — провал
+  `crew-loop validate`.
+- Durable-папка задачи — `.scrum/sprints/NN/tasks/<id>/`: `brief.md` с
+  YAML frontmatter, `report.md`, `handoff.md`, `evidence/`. Worktree,
+  `/tmp` и чат — runtime, не источник истины.
+- `legacy/` в скилле — архив ручного режима до v0.8.0; не читать.
 - Артефакты и доки носят шапку: `status: plan|active|done|superseded`,
   `updated`, `owner`, `sprint`, `task`, `change`, `links`.
 - PR задачи: правка host-файла или `No doc change: <причина>`.
@@ -68,6 +77,10 @@ pnpm install
 pnpm dev
 pnpm verify        # typecheck + lint + test + build + openspec validate --all --strict
 pnpm test:e2e
+
+node .opencode/skills/scrum-crew/runtime/src/cli.ts validate
+node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint N --dry-run
+node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint N
 ```
 
 Не считать команду выполненной, если она не запускалась. Вывод и exit code —
@@ -77,10 +90,9 @@ pnpm test:e2e
 
 - Один продукт, один бэклог, один монорепозиторий.
 - Спринт = 4–6 циклов по 60–90 минут. Дейлик — на границе цикла, ≤ 10 минут.
-- 12 слотов в коде; WIP 1–2 задачи, 6 — потолок, не цель.
-- Код-задачи с общими файлами/контрактом — последовательно; параллель
-  только для независимых. Конфликт файлов — сигнал планировщику, не
-  rebase-лотерея.
+- `crew-loop` исполняет одну задачу за раз; WIP 1, потолок 2.
+- Код-задачи с общими файлами/контрактом — последовательно. Конфликт
+  файлов — сигнал планировщику, не rebase-лотерея.
 - Роль — шляпа, а не отдельный репозиторий. Задачу ведёт один owner.
 - Автор не ревьюит себя и не мержит свой PR.
 - Brief/report/handoff/evidence — в `.scrum/sprints/NN/tasks/<id>/`.
@@ -101,7 +113,8 @@ pnpm test:e2e
 - Ветка `task/<номер>-<краткое>`, живёт часы, максимум 1–2 дня.
 - Прямой push в `main` запрещён. Только PR.
 - Squash-merge, линейная история, force push запрещён.
-- PR < 400 строк; больше — разбить.
+- Ветки, worktree, PR, checks и merge выполняет `crew-loop`; агенты не
+  пушат и не мержат.
 - Один мерж за раз; после мержа — повторный `verify`.
 
 ## Документация

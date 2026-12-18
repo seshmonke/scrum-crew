@@ -4,14 +4,14 @@
 > `sprint: NN` · `task: <id>` · `change: <id | No spec change: причина>` ·
 > links: [brief](brief.md) · [handoff](handoff.md) · [evidence](evidence/)
 
-## Итог для координатора (≤ 10 строк)
+## Итог (≤ 10 строк)
 
 - Статус: done / partial / blocked.
 - Что сделано: 1–3 строки.
-- PR/commit:
 - Evidence: [ссылка](evidence/).
 - Блокеры/риски:
 - Doc change: host-файл / `No doc change: <причина>`.
+- Commit/PR: создаёт рантайм; worker их не заполняет.
 
 ## AC и evidence
 

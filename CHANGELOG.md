@@ -1,5 +1,67 @@
 # Changelog
 
+## v0.8.0 — 2026-12-18
+
+### Breaking
+
+- **Ручной LLM-оркестратор переведён в архив.** Активный скилл ведёт Init,
+  планирование, обзор, ретро, закрытие, аудит и обновление; сборку задач
+  исполняет только `crew-loop`. Ручной диспатч, worktree, merge train,
+  ретраи, бюджет, STOP и восстановление в активных инструкциях удалены.
+- **Сборка без `.scrum/loop.json` не стартует.** Init выполняет
+  `crew-loop init`, настройку `.scrum/loop.json` и `crew-loop validate`.
+- **Новые контракты артефактов:** `brief.md` требует YAML frontmatter,
+  task-review — `.scrum/reviews/NN-<task>-r<n>.md` со строгим frontmatter
+  (T2 — `-security-r<n>.md`), обзор спринта —
+  `.scrum/sprints/NN/review.md`. Trace в `sprint.md` синхронизирует SM на
+  обзоре/закрытии из `board.json`, событий и review-артефактов.
+
+### Added
+
+- **Архив `legacy/0.7.0/`:** полный снимок ручных инструкций (`SKILL-0.7.0.md`,
+  references, assets, scripts, карточки агентов, `SCHEME-0.7.0.md`) с
+  баннером `ARCHIVED` в каждом Markdown-файле и запретом читать архив для
+  активного агента. Файл снимка не называется `SKILL.md`, чтобы архив не
+  обнаруживался как отдельный навык.
+- **Активный `SKILL.md` — короткий роутер:** таблица «ситуация → reference»,
+  прямые ссылки, лимит < 500 строк, описание с триггерами.
+- **Новые/обновлённые шаблоны:** `assets/review-task.md`, frontmatter в
+  `assets/brief.md`, карта входа под формат `crew-loop` в
+  `assets/context.md` и `template/.scrum/README.md`, trace-статусы и review
+  пути в `assets/sprint.md`.
+- **Обновлённые references:** `cycle.md`, `context.md`, `git-quality.md`,
+  `failure-modes.md` переписаны без ручного управления циклом; `init.md`,
+  `openspec.md`, `roles.md`, `communication.md`, `audit.md`, `upgrade.md`
+  согласованы с рантаймом.
+- **Агенты:** `scrum-orchestrator` ведёт планирование и церемонии;
+  `scrum-worker` не делает commit/push/PR; `scrum-reviewer` и
+  `scrum-security-reviewer` пишут review-файлы со строгим frontmatter.
+- **Документация:** обновлены `docs/SCHEME.md`, `docs/DECISIONS.md` (D21),
+  `docs/runtime/` (`README`, `ARCHITECTURE`, `CONTRACTS`, `MIGRATION`,
+  `DECISIONS` R22–R24, `TESTING`), `README.md`.
+- **Тест контракта документации:** `runtime/test/docs-contract.test.ts`
+  проверяет frontmatter `SKILL.md`, лимит строк, относительные ссылки,
+  отсутствие активных ссылок на архив и отсутствие `SKILL.md` в `legacy/`.
+
+### Removed
+
+- Из активного скилла удалены `references/orchestrator.md`, `assets/pr.md`,
+  `assets/task.md`; они сохранены в `legacy/0.7.0/`.
+- Из `SKILL.md` удалены ручной диспатч, WIP-очередь, merge train, recovery,
+  autopilot и псевдокод оркестратора.
+
+### Migration
+
+- Обновить скилл установщиком без `--with-scaffold` до `v0.8.0`.
+- Удалить устаревшие активные файлы:
+  `references/orchestrator.md`, `assets/pr.md`, `assets/task.md` и старую
+  папку `.opencode/skills/sprint-crew/`.
+- Выполнить `crew-loop init` (если конфига нет), заполнить
+  `.scrum/loop.json`, добавить YAML frontmatter в brief'ы, перевести задачи
+  в `ready`, выполнить `crew-loop validate` и `run --dry-run`.
+- Полная процедура — `docs/runtime/MIGRATION.md`; откат — переустановка
+  тега `v0.7.0`.
+
 ## v0.7.0 — 2026-12-18
 
 - **Рантайм `crew-loop`:** детерминированный контрольный цикл на TypeScript

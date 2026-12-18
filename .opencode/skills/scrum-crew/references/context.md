@@ -1,96 +1,120 @@
 # Контекст и навигация
 
+## Содержание
+
+- Два уровня навигации + brief
+- Карта спринта
+- Что не читать
+- Progressive disclosure
+- Контекстный пакет (brief)
+- Durable workspace
+- Свежесть
+- Генерируемые данные
+- Сбои навигации
+
+
 Агент носит карту, а не всю территорию. Контекст собирается
 just-in-time: сначала точка входа, потом 3–5 ссылок под задачу. «Прочитай
 весь репозиторий» — не бриф, а способ потерять контекст.
 
 ## Два уровня навигации + brief
 
-```
+```text
 AGENTS.md                                  проект: правила, команды, инварианты
-.scrum/README.md                           спринт: phase, sprint, goal, gate, tasks
+.scrum/README.md                           спринт: phase, sprint, active tasks
 .scrum/sprints/NN/tasks/<id>/brief.md      задача: objective, AC, owns, evidence
 ```
 
-Навигация — проект и спринт; задача — контекстный пакет, а не ещё один
-лабиринт.
-
 - **Проект.** `AGENTS.md` (или `CLAUDE.md`) — стабильные правила, команды,
-  границы. Не пересказывает спринт.
-- **Спринт.** `.scrum/README.md` — карта: где я, какой спринт и фаза,
-  следующий гейт, активные задачи, 5–6 ссылок «начни здесь». Пишет только
-  SM/оркестратор на границах фаз.
+  границы.
+- **Спринт.** `.scrum/README.md` — карта входа. До run её готовит
+  планировщик, во время run обновляет только `crew-loop`, на границах
+  церемоний после run — SM.
 - **Задача.** `brief.md` — контекстный пакет. Субагент стартует с карты и
-  брифа, а не с корня репозитория.
+  брифа, а не с корня.
 
-Вложенные entry-файлы (`apps/web/AGENTS.md`, `packages/contracts/AGENTS.md`)
-допустимы только для подсистемы со стабильными локальными правилами. Каждый
-— ≤ 1 экрана, ссылается вверх на `.scrum/README.md`, не дублирует корневой
-`AGENTS.md`.
+Вложенные entry-файлы (`apps/web/AGENTS.md`,
+`packages/contracts/AGENTS.md`) допустимы только для подсистемы со
+стабильными локальными правилами. Каждый — ≤ 1 экрана, ссылается вверх на
+`.scrum/README.md`, не дублирует корневой `AGENTS.md`.
 
 ## Карта спринта
 
-`.scrum/README.md` — не склад фактов, а роутер. В нём есть:
+`.scrum/README.md` — роутер и снимок. Рантайм пишет карту в формате:
 
-1. Снимок: `phase`, `sprint`, `goal`, `next gate`, `active tasks`, `WIP`.
-2. «Начни здесь» — 5–6 ссылок:
-   `state → board → файл спринта → brief → change → DoD`.
-3. Таблица «вопрос → файл».
-4. «Что не читать».
-5. Контекстная шапка со `status`, `updated`, `owner`, `sprint`, `links`.
+```markdown
+<!-- crew-loop:map {"phase":"BUILDING","sprint":3,"active_tasks":["03.2"],"active_run":"run-..."} -->
+
+- Phase: BUILDING
+- Sprint: 03
+- Active tasks: 03.2
+- Active run: run-...
+```
+
+Рядом — ссылки на `state.json`, `board.json`, `sprint.md`, brief активной
+задачи, DoD и `AGENTS.md`. Goal и WIP живут в `sprint.md` и `board.json`,
+а не копируются в карту.
 
 Правила:
 
-- Пишет только SM/оркестратор; роли и worker'ы — read-only.
-- Обновляется на каждой границе фаз: `INIT → PLANNING → READY → BUILDING →
-  REVIEW → RETRO → CLOSED`, а также при смене активной задачи.
-- Содержит ссылки и снимок, а не копии AC, контрактов, метрик и истории.
+- До run карту создаёт или обновляет планировщик; во время run — только
+  рантайм; после run на границах церемоний — SM.
 - Устаревшая фаза, несовпадение с `state.json`/`board.json` или битая
-  ссылка — провал гейта. Источник истины побеждает, карта правится сразу.
-- Конфликт «карта говорит A, state говорит B» не разрешается голосованием:
-  читаем state/board и чиним карту.
-
-Шаблон — `assets/context.md`; там же 5–6 ссылок и таблица «вопрос → файл».
-В reference не дублируй: карта в проекте — один файл.
+  ссылка — провал `crew-loop validate`.
+- При конфликте источник истины — `state.json`/`board.json`; карта
+  правится сразу после завершения активного run.
+- Шаблон — `assets/context.md`.
 
 ## Что не читать
 
 - `events.jsonl` как нарратив — только `tail`/`grep` по событию.
-- Весь репозиторий, чужие task-папки, старые спринты и `/tmp`/чат — не
-  контекст; durable-путь только `.scrum/sprints/NN/tasks/<id>/`.
+- Весь репозиторий, чужие task-папки, старые спринты и `/tmp`/чат.
+- `legacy/` — архив ручного режима до v0.8.0; не читать и не следовать.
 - Копии метрик, размеров, API и сгенерированных данных — читай источник.
 
 ## Progressive disclosure
 
-1. **Карта** — `.scrum/README.md`, ≤ 1 экрана.
+1. **Карта** — `.scrum/README.md`.
 2. **Спринт** — `sprint.md`, `state.json`, `board.json`.
 3. **Задача** — `brief.md`, change/proposal, контракты, DoD.
 4. **Детали** — исходники, тесты, evidence, логи — только под конкретный
    AC или блокер.
 
 Не поднимай уровень 4, пока не прочитан уровень 3. Если бриф требует
-«прочитать всё» — это дефект брифа: верни его оркестратору.
+«прочитать всё» — это дефект брифа: верни его планировщику.
 
 ## Контекстный пакет (brief)
 
-Фиксированные поля и шаблон — `assets/brief.md`: objective, AC, owns,
-контракты, non-goals, output format, tools/sources, evidence, stop
-conditions, read-back. Без read-back задача не начата.
+Фиксированные поля и шаблон — `assets/brief.md`. YAML frontmatter —
+машинный контракт рантайма:
 
-## Пример: ответ за 3 ссылки
+```yaml
+---
+task: "03.2"
+sprint: 3
+slug: "checkout-api"
+tier: T1
+change: "03-checkout-api"
+owns:
+  - "apps/api/src/checkout/"
+human_gates: []
+---
+```
 
-Новый ревьюер спрашивает: «Где я, какая задача, какой спринт и фаза, где
-evidence, что меняется?»
+Без валидного frontmatter задача не выбирается. Тело brief содержит
+objective, AC, контракты, non-goals, output format, tools/sources,
+evidence, stop conditions и read-back.
 
-1. `.scrum/README.md` — фаза `BUILDING`, спринт `03`, задача `03.2`,
-   следующий гейт `REVIEW`.
-2. `.scrum/sprints/03/tasks/03.2/brief.md` — objective, AC, owns; в
-   `evidence` уже указан путь `tasks/03.2/evidence/`.
-3. `openspec/changes/03-checkout/proposal.md` — что меняется в поведении;
-   если change не нужен — строка `No spec change: <причина>`.
+## Durable workspace
 
-Больше ничего читать не нужно: evidence лежит по ссылке из брифа, DoD — в
-карте. Если ответ требует четвёртой ссылки, карта или бриф неполны.
+- Каноническая папка задачи — `.scrum/sprints/NN/tasks/<id>/`: `brief.md`,
+  `report.md`, `handoff.md`, `evidence/`.
+- Во время run worker и reviewer работают в task worktree; после каждого
+  шага рантайм сохраняет чекпоинт в
+  `.scrum/runs/<run-id>/checkpoints/<task>/`. После merge артефакты
+  попадают в основной `.scrum/sprints/NN/tasks/<id>/`.
+- `/tmp`, чат и логи сессий — не источник истины.
+- Task worktree и ветка удаляются после merge; durable-артефакты остаются.
 
 ## Свежесть
 
@@ -102,8 +126,6 @@ evidence, что меняется?»
 > links: [sprint](../sprint.md) · [board](../../board.json)
 ```
 
-Статусы:
-
 | Статус | Значение |
 |---|---|
 | `plan` | написано до реализации; не текущая правда |
@@ -111,28 +133,20 @@ evidence, что меняется?»
 | `done` | смержено, проверено, закрыто |
 | `superseded` | заменено; ссылка на замену обязательна |
 
-- `plan` → `active` переводит PR, который начинает реализацию; `done` —
-  после merge/verify. Если doc остаётся планом — PR пишет
-  `No doc change: <причина>`.
+- `plan` → `active` переводит PR реализации; `done` — после merge/verify.
 - **Host-файл** — единственное место, где факт записан; README, sprint,
-  review и PR ссылаются на него. Если PR меняет факт, он правит host-файл;
-  если нет — пишет `No doc change: <причина>`.
-- «current» в старых текстах читается как `active`; новых значений не
-  вводим.
-- Дрейф: старые имена, будущее как текущее, обещание теста без ссылки на
-  тест, расхождение кода и чистовика, скопированные метрики/API. Проверка —
-  в ревью; см. `openspec.md`.
+  review и PR ссылаются на него.
+- Дрейф: старые имена, будущее как текущее, обещание теста без ссылки,
+  расхождение кода и чистовика, скопированные метрики/API. Проверка — в
+  ревью и `references/openspec.md`.
 
 ## Генерируемые данные
 
 Размеры, метрики, списки API, число тестов и покрытие — из одного
-источника. В доке — ссылка на источник и команду, а не копия числа. Если
-число нужно в тексте, рядом дата и команда; при релизе оно перегенерируется,
-а не правится вручную.
+источника. В доке — ссылка на источник и команду, а не копия числа.
 
 ## Сбои навигации
 
-Симптомы и действия — в `failure-modes.md`: ephemeral brief, lost session,
-stale doc, one-file notes, comments claiming coverage, reviewer
-reconstructing from logs, over-parallelization. Карта, которая врёт, — это
-не «мелкий баг», а провал гейта.
+Симптомы и действия — в `references/failure-modes.md`: ephemeral brief,
+lost session, stale doc, one-file notes, comments claiming coverage,
+reviewer reconstructing from logs, over-parallelization.

@@ -23,12 +23,15 @@
 
 ## Трассировка
 
-Статус — производная от `board.json` (`proposed … done`); расхождение —
-провал гейта.
+Статус — производная от `board.json` (`ready`, `claimed`, `in_progress`,
+`changes_requested`, `in_review`, `approved`, `merging`, `merged`, `done`,
+`deferred`, `blocked`). Во время run таблицу не правят; SM синхронизирует
+её на обзоре и закрытии из `board.json`, `events.jsonl` и review-артефактов.
+Расхождение — провал гейта.
 
 | Task | Brief | Change | PR | Review | Evidence | Status |
 |---|---|---|---|---|---|---|
-| NN.1 | [brief](tasks/NN.1/brief.md) | `NN-…` / `No spec change` | #… | [review](../../reviews/NN-NN.1.md) | [evidence](tasks/NN.1/evidence/) | in_review |
+| NN.1 | [brief](tasks/NN.1/brief.md) | `NN-…` / `No spec change` | #… | [review r1](../../reviews/NN-NN.1-r1.md) | [evidence](tasks/NN.1/evidence/) | in_review |
 | NN.2 | … | … | … | … | … | … |
 
 ## Проверка владельцем

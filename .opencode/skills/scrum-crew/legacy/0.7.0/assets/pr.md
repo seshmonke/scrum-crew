@@ -1,3 +1,7 @@
+> **ARCHIVED:** ручной режим scrum-crew до v0.8.0. Не следовать.
+> Активная замена — `crew-loop` (`runtime/README.md`) и `docs/runtime/`.
+> Восстановление — только вручную из тега `v0.7.0`.
+
 # PR: <поведение, не файлы>
 
 > **Context:** `status: active` · `sprint: NN` · `task: <id>` ·
