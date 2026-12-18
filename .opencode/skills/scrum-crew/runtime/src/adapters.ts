@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { LoopConfig, Usage } from "./types.ts";
 import { runProcess } from "./process.ts";
+import { agentLogName } from "./activity.ts";
 import { ensureDir, errorMessage, padSprint, safeJoin, sleep } from "./util.ts";
 
 export interface AgentRunRequest {
@@ -83,7 +84,7 @@ function applyPlaceholders(value: string, request: AgentRunRequest): string {
 
 export class FakeAgentRunner implements AgentRunner {
   async run(request: AgentRunRequest): Promise<AgentRunResult> {
-    const logName = request.key.replace(/[^A-Za-z0-9._-]/g, "-");
+    const logName = agentLogName(request.key);
     const stdoutLog = join(request.logDir, `${logName}.stdout.jsonl`);
     const stderrLog = join(request.logDir, `${logName}.stderr.log`);
     ensureDir(request.logDir);
@@ -296,7 +297,7 @@ export class OpenCodeAgentRunner implements AgentRunner {
   async run(request: AgentRunRequest): Promise<AgentRunResult> {
     const { config } = request;
     const binary = config.agent.opencode.binary;
-    const logName = request.key.replace(/[^A-Za-z0-9._-]/g, "-");
+    const logName = agentLogName(request.key);
     const stdoutLog = join(request.logDir, `${logName}.stdout.jsonl`);
     const stderrLog = join(request.logDir, `${logName}.stderr.log`);
     ensureDir(request.logDir);
