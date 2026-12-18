@@ -4,7 +4,7 @@
 Одна команда, 15 ролей, спринт 4–8 часов, OpenSpec для поведения,
 монорепозиторий, последовательный merge train.
 
-Статус: **v0.8.0**. Продукт и стек не входят — они определяются на стадии
+Статус: **v0.9.0**. Продукт и стек не входят — они определяются на стадии
 Init в каждом проекте. Сборку задач исполняет `crew-loop`; ручной
 LLM-оркестратор архивный (`legacy/0.7.0`).
 
@@ -197,6 +197,8 @@ node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint 1
 В OpenCode: команда «обнови скилл» → режим Upgrade. Подробная процедура —
 `.opencode/skills/scrum-crew/references/upgrade.md`; migration notes
 v0.4.0 → v0.5.0 — в `CHANGELOG.md` и разделе 9.1 `upgrade.md`.
+v0.9.0 — локальный офис `crew-loop ui` и потоковые логи шагов; migration
+не требуется.
 v0.8.0 — ручной режим архивный, активный скилл ведёт планирование и
 церемонии, сборка только через `crew-loop`; migration —
 `docs/runtime/MIGRATION.md`.
@@ -208,6 +210,34 @@ v0.6.0 — роль Copywriter и анти-слоп-гейт.
 копирует скилл и агентов, но не трогает `.scrum/`, `openspec/`, `docs/`
 и код проекта. После обновления удалите старые папки скилла и обновите
 `opencode.json`, если в нём были старые skill-id.
+
+### Обновление до v0.9.0
+
+Breaking changes и миграция не требуются. Обновляйте скилл между спринтами,
+отдельным PR, без `--with-scaffold`.
+
+Ubuntu / macOS / WSL:
+
+```bash
+git -C /path/to/scrum-crew fetch --tags
+git -C /path/to/scrum-crew checkout v0.9.0
+cd /path/to/your-project
+/path/to/scrum-crew/install.sh .
+cat .opencode/skills/scrum-crew/VERSION   # 0.9.0
+```
+
+Windows PowerShell:
+
+```powershell
+git -C C:\path\to\scrum-crew fetch --tags
+git -C C:\path\to\scrum-crew checkout v0.9.0
+cd C:\path\to\your-project
+C:\path\to\scrum-crew\install.cmd -Target .
+```
+
+После установки локальный офис запускается командой `crew-loop ui`
+(подробности — `docs/runtime/CLI.md`). Проекты на версиях ниже `v0.8.0`
+сначала проходят раздел ниже.
 
 ### Установка обновления до v0.8.0
 
@@ -283,7 +313,8 @@ frontmatter в brief'ы, перевести нужные задачи в `ready`
     runtime/              # crew-loop: рантайм контрольного цикла
       package.json
       tsconfig.json
-      src/                # cli, loop, gates, adapters, store, git, github
+      src/                # cli, loop, gates, adapters, store, git, github, ui
+      ui/                 # статика локального офиса crew-loop ui (без сборки)
       test/               # node:test, fake-адаптер, fixture-тесты
       examples/           # loop.json и fixture-проект
     assets/               # context, brief, report, sprint, daily, review,
