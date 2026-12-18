@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { closeSync, openSync, writeSync } from "node:fs";
 import type { CommandResult } from "./types.ts";
 import { ensureDir, errorMessage } from "./util.ts";
 import { dirname } from "node:path";
@@ -50,6 +50,15 @@ function killTree(pid: number | undefined): void {
   }, 1000).unref();
 }
 
+function writeAll(fd: number, chunk: Buffer): void {
+  let offset = 0;
+  while (offset < chunk.length) {
+    const written = writeSync(fd, chunk, offset, chunk.length - offset);
+    if (written <= 0) return;
+    offset += written;
+  }
+}
+
 export function runProcess(options: ProcessOptions): Promise<CommandResult> {
   return new Promise((resolveResult) => {
     const args = options.args ?? [];
@@ -60,6 +69,52 @@ export function runProcess(options: ProcessOptions): Promise<CommandResult> {
     let stopped = false;
     let settled = false;
     let child;
+    let stdoutFd: number | null = null;
+    let stderrFd: number | null = null;
+
+    const closeLogs = (): void => {
+      for (const fd of [stdoutFd, stderrFd]) {
+        if (fd === null) continue;
+        try {
+          closeSync(fd);
+        } catch {
+          // ignore close errors
+        }
+      }
+      stdoutFd = null;
+      stderrFd = null;
+    };
+    const writeLog = (fd: number | null, chunk: Buffer): void => {
+      if (fd === null) return;
+      try {
+        writeAll(fd, chunk);
+      } catch {
+        // a log write failure must not take down the control loop
+      }
+    };
+
+    try {
+      if (options.stdoutPath) {
+        ensureDir(dirname(options.stdoutPath));
+        stdoutFd = openSync(options.stdoutPath, "w");
+      }
+      if (options.stderrPath) {
+        ensureDir(dirname(options.stderrPath));
+        stderrFd = openSync(options.stderrPath, "w");
+      }
+    } catch (error) {
+      closeLogs();
+      resolveResult({
+        exitCode: null,
+        stdout: "",
+        stderr: "",
+        timedOut: false,
+        stopped: false,
+        signal: null,
+        error: errorMessage(error),
+      });
+      return;
+    }
     try {
       child = spawn(options.command, args, {
         cwd: options.cwd,
@@ -70,6 +125,7 @@ export function runProcess(options: ProcessOptions): Promise<CommandResult> {
         stdio: ["pipe", "pipe", "pipe"],
       });
     } catch (error) {
+      closeLogs();
       resolveResult({
         exitCode: null,
         stdout: "",
@@ -88,9 +144,11 @@ export function runProcess(options: ProcessOptions): Promise<CommandResult> {
     };
     child.stdout?.on("data", (chunk: Buffer) => {
       stdout = append(stdout, chunk);
+      writeLog(stdoutFd, chunk);
     });
     child.stderr?.on("data", (chunk: Buffer) => {
       stderr = append(stderr, chunk);
+      writeLog(stderrFd, chunk);
     });
     if (options.stdinText !== undefined) {
       child.stdin?.end(options.stdinText);
@@ -119,14 +177,7 @@ export function runProcess(options: ProcessOptions): Promise<CommandResult> {
       settled = true;
       if (timeoutHandle) clearTimeout(timeoutHandle);
       if (stopInterval) clearInterval(stopInterval);
-      if (options.stdoutPath) {
-        ensureDir(dirname(options.stdoutPath));
-        writeFileSync(options.stdoutPath, stdout);
-      }
-      if (options.stderrPath) {
-        ensureDir(dirname(options.stderrPath));
-        writeFileSync(options.stderrPath, stderr);
-      }
+      closeLogs();
       resolveResult({
         exitCode,
         stdout,
