@@ -619,9 +619,11 @@ export function buildSnapshot(rootInput: string, options: { now?: Date } = {}): 
     : null;
 
   let activity: ActivitySummary = { available: false, current: null, recent: [] };
+  const rawRunId = rawRun && typeof rawRun.id === "string" && isSafeSegment(rawRun.id) ? rawRun.id : null;
   const canReadLog = Boolean(
     uiRun &&
       raw &&
+      rawRunId &&
       active &&
       raw.status === "running" &&
       rawTaskId &&
@@ -630,8 +632,8 @@ export function buildSnapshot(rootInput: string, options: { now?: Date } = {}): 
       step.key &&
       (step.key.startsWith("worker:") || step.key.startsWith("reviewer:") || step.key.startsWith("security:")),
   );
-  if (canReadLog && raw && rawRun && step && rawTaskId) {
-    const logPath = join(store.runLogDir(rawRun.id, rawTaskId), `${agentLogName(step.key)}.stdout.jsonl`);
+  if (canReadLog && raw && rawRunId && step && rawTaskId) {
+    const logPath = join(store.runLogDir(rawRunId, rawTaskId), `${agentLogName(step.key)}.stdout.jsonl`);
     const tail = readTailText(logPath, 65_536);
     const startedMs = step.startedAt ? Date.parse(step.startedAt) : Number.NaN;
     const fresh = tail !== null && (!Number.isFinite(startedMs) || tail.mtimeMs >= startedMs - 2000);

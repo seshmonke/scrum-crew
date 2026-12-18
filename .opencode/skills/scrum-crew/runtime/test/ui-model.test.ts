@@ -300,6 +300,25 @@ test("buildSnapshot describes pauses honestly and maps finished runs to the last
   assert.equal(stopped.roles.runtime.status, "idle");
 });
 
+test("buildSnapshot never uses an escaping run id for log paths", () => {
+  const root = setup({
+    run: baseRun({ id: "../outside", lastError: null }),
+    logs: {
+      "worker-1.stdout.jsonl": {
+        content: `${toolLine("edit", { filePath: "/abs/secret/.worktrees/01.1-answer/src/a.ts" })}\n`,
+        mtime: new Date("2026-12-18T11:59:51.000Z"),
+      },
+    },
+  });
+  const snap = buildSnapshot(root, { now: NOW });
+  assert.equal(snap.mode, "last");
+  assert.equal(snap.run?.active, false);
+  assert.equal(snap.activity.available, false);
+  assert.equal(snap.roles.worker.status, "idle");
+  assert.equal(JSON.stringify(snap).includes("../outside"), true);
+  assert.equal(JSON.stringify(snap).includes("/abs/secret"), false);
+});
+
 test("summarizeEvent produces Russian text, roles and handoffs", () => {
   const event = (type: string, data: Record<string, unknown> = {}, task: string | null = "01.1") => ({
     ts: "2026-12-18T11:59:00.000Z",

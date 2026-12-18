@@ -5,7 +5,7 @@
 ```text
 .opencode/skills/scrum-crew/runtime/
   src/cli.ts          разбор аргументов и exit codes
-  src/commands.ts     init, validate, run, resume, status, stop, answer, approve
+  src/commands.ts     init, validate, run, resume, status, stop, answer, approve, ui
   src/config.ts       дефолты, merge, проверка loop.json
   src/schemas.ts      state, board, budget, events, brief, review
   src/frontmatter.ts  строгий парсер YAML-подмножества
@@ -15,9 +15,14 @@
   src/gates.ts        owns, protected, размер, артефакты, review, RED-проба
   src/machine.ts      таблица переходов состояний задачи
   src/adapters.ts     AgentRunner: OpenCode и fake
-  src/process.ts      запуск процессов, таймауты, STOP, группы процессов
+  src/process.ts      запуск процессов, таймауты, STOP, группы процессов, потоковые логи
   src/loop.ts         основной цикл и шаги фаз
   src/util.ts         атомарная запись, glob, пути, утилиты
+  src/tail.ts         чтение хвоста файла и разбор завершённых строк
+  src/activity.ts     разбор NDJSON OpenCode в безопасные действия инструментов
+  src/ui-model.ts     снимок .scrum для локального интерфейса
+  src/ui-server.ts    HTTP-сервер только на 127.0.0.1 и фиксированная статика
+  ui/                 index.html, style.css, app.js, scene.js (Canvas, без сборки)
 ```
 
 ## Поток управления
@@ -132,7 +137,44 @@ permissions запрещают запись состояния, внешние �
 Поток `--format json` служит для `sessionID`, логов и диагностики; при
 отсутствии экспорта допускается оценка по `step_finish`, но она помечается
 предупреждением. Нет usage — бюджет по стоимости и токенам не блокирует,
-пишется событие `budget_warning`.
+пишется событие `budget_warning`. Лог шага пишется на диск по мере
+поступления чанков, поэтому его хвост доступен во время работы шага.
+
+## Локальный интерфейс `crew-loop ui`
+
+```text
+.scrum/ + лог шага --> ui-model.ts --> /api/snapshot --> app.js --> Canvas-сцена
+                         ^  activity.ts      (GET, 500 мс)     + DOM-облачка/лента
+                         |  tail.ts
+events.jsonl, run.json, state.json, board.json, brief.md
+```
+
+- `commandUi` поднимает `startUiServer` на `127.0.0.1` (порт по умолчанию
+  4780) и печатает адрес; браузер открывается через `xdg-open`/`open`/`cmd`
+  и не является обязательным.
+- Сервер не хранит состояние и не пишет в `.scrum`: на каждый
+  `GET /api/snapshot` он собирает снимок из `state.json`, `board.json`,
+  последнего/активного `run.json`, хвоста `events.jsonl` и brief задачи.
+  Отсутствующие или временно битые файлы дают предупреждение в снимке, а не
+  500. События фильтруются по выбранному запуску, последние 10 попадают в
+  снимок.
+- `activity.ts` читает только строки `tool_use` из `worker-*.stdout.jsonl`,
+  `reviewer-*.stdout.jsonl` или `security-*.stdout.jsonl` текущего шага.
+  Лог игнорируется, если он старше старта шага больше чем на 2 секунды
+  (защита от лога прошлого шага после `resume`). Наружу уходят вид
+  действия, подпись, безопасная цель (относительный путь, короткая команда
+  без секретов, шаблон, хост) и признак успеха; `text`, `reasoning` и вывод
+  инструментов не разбираются.
+- `ui-model.ts` превращает фазы, шаги и паузы в роли и этап сцены, а
+  события — в русские подписи, тон и подсказки `handoff`/`celebrate`.
+  Снимок не содержит абсолютных путей, session id, промптов и сырых логов.
+- Страница `ui/` — статический HTML/CSS/JS без сборки и внешних ресурсов.
+  `app.js` опрашивает снимок раз в 500 мс (пауза при скрытой вкладке),
+  обновляет шапку, ленту, облачка и карточку роли; `scene.js` рисует
+  пиксельную комнату и персонажей на Canvas. Новые события анимируют
+  перенос папки Runtime между станциями; при загрузке, возврате на вкладку
+  и восстановлении связи история не проигрывается заново. При
+  `prefers-reduced-motion` движение и конфетти отключаются.
 
 ## Хранение и восстановление
 

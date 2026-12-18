@@ -110,6 +110,17 @@ node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint 1
 alias crew-loop='node "$PWD/.opencode/skills/scrum-crew/runtime/src/cli.ts"'
 ```
 
+7. В другом терминале откройте локальный офис команды:
+
+```bash
+crew-loop ui
+```
+
+Он поднимется на `http://127.0.0.1:4780/` и попробует открыть браузер.
+`--port N` меняет порт, `--no-open` только печатает ссылку. Интерфейс
+читает `.scrum`, ничего не меняет и не управляет циклом; подробности —
+в `CLI.md` и `ARCHITECTURE.md`.
+
 ## Первый запуск: что произойдёт
 
 1. `validate` проверит Node, git, чистоту дерева, схемы состояния, карту,

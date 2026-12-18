@@ -172,6 +172,12 @@ node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint 1 --dry-run
 node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint 1
 ```
 
+Наблюдать за циклом можно локально в браузере: `crew-loop ui` поднимает
+пиксельный офис на `127.0.0.1:4780` и показывает роли, этапы, последние
+действия ботов и события по данным `.scrum`. Интерфейс только читает
+состояние и ничего не отправляет по сети; флаги `--port N` и `--no-open`
+описаны в `docs/runtime/CLI.md`.
+
 Скилл ведёт Init, планирование и церемонии; сборка без
 `.scrum/loop.json` не стартует. Ручной LLM-оркестратор архивный: его
 инструкции лежат в `.opencode/skills/scrum-crew/legacy/0.7.0/` и не
