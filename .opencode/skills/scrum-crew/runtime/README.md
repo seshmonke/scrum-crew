@@ -6,7 +6,8 @@
 node .opencode/skills/scrum-crew/runtime/src/cli.ts --help
 ```
 
-Локальный офис команды (только чтение `.scrum`, слушает `127.0.0.1`):
+Локальный офис и хронология команды (только чтение `.scrum`, слушает
+`127.0.0.1`):
 
 ```bash
 node .opencode/skills/scrum-crew/runtime/src/cli.ts ui --no-open
