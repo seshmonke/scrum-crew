@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="light">
   <title>Scrum Crew — офис команды</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/timeline.css">
 </head>
 <body>
   <div class="app">
@@ -47,7 +48,12 @@
       </div>
     </header>
 
-    <main class="office-shell">
+    <nav class="view-tabs" role="tablist" aria-label="Разделы">
+      <button type="button" class="view-tab" id="tab-office" role="tab" aria-selected="true" aria-controls="panel-office" data-view="office">Офис</button>
+      <button type="button" class="view-tab" id="tab-timeline" role="tab" aria-selected="false" aria-controls="panel-timeline" data-view="timeline" tabindex="-1">Хронология</button>
+    </nav>
+
+    <main class="office-shell" id="panel-office" role="tabpanel" aria-labelledby="tab-office">
       <section class="office-card" aria-label="Офис команды">
         <div class="scene" id="scene">
           <canvas id="office-canvas" width="960" height="600" aria-hidden="true"></canvas>
@@ -151,6 +157,66 @@
         <p class="feed-empty" id="feed-empty">События появятся, когда цикл начнёт работу.</p>
       </section>
     </main>
+
+    <section class="timeline-shell" id="panel-timeline" role="tabpanel" aria-labelledby="tab-timeline" hidden>
+      <div class="timeline-toolbar">
+        <label class="timeline-run-picker" for="timeline-run">
+          <span class="eyebrow">Запуск</span>
+          <select id="timeline-run"></select>
+        </label>
+        <div class="timeline-zoom" role="group" aria-label="Масштаб времени">
+          <button type="button" class="tl-button" id="timeline-zoom-out" aria-label="Уменьшить масштаб">−</button>
+          <button type="button" class="tl-button" id="timeline-zoom-in" aria-label="Увеличить масштаб">+</button>
+          <button type="button" class="tl-button" id="timeline-fit">Вписать</button>
+          <button type="button" class="tl-button tl-now" id="timeline-now" hidden>К сейчас</button>
+        </div>
+      </div>
+
+      <div class="timeline-banner" id="timeline-banner" role="status" hidden>
+        Нет связи с crew-loop ui. Последние данные: <span id="timeline-banner-time">—</span>
+      </div>
+
+      <div class="timeline-summary" id="timeline-summary" aria-live="polite"></div>
+      <div class="timeline-roles" id="timeline-roles" aria-label="Роли"></div>
+
+      <div class="timeline-empty" id="timeline-empty" hidden>
+        <h2>Запусков пока нет</h2>
+        <p>Здесь появится путь работы команды по этапам. Запустите цикл в терминале.</p>
+        <code id="timeline-empty-cmd">crew-loop run --sprint 1</code>
+      </div>
+
+      <div class="timeline-workbench" id="timeline-workbench" hidden>
+        <div class="timeline-board">
+          <div class="timeline-lane-labels" id="timeline-lane-labels" aria-hidden="true"></div>
+          <div class="timeline-scroll" id="timeline-scroll" tabindex="0" role="region" aria-label="Полотно этапов">
+            <svg class="timeline-svg" id="timeline-svg"></svg>
+          </div>
+        </div>
+        <aside class="timeline-card" id="timeline-card" aria-label="Карточка события" hidden>
+          <div class="timeline-card-head">
+            <div>
+              <p class="eyebrow" id="timeline-card-eyebrow">Событие</p>
+              <h2 id="timeline-card-title"></h2>
+            </div>
+            <button type="button" class="icon-button" id="timeline-card-close" aria-label="Закрыть карточку">×</button>
+          </div>
+          <p class="timeline-card-status" id="timeline-card-status"></p>
+          <dl class="facts" id="timeline-card-facts"></dl>
+          <p class="timeline-card-detail" id="timeline-card-detail" hidden></p>
+          <ul class="timeline-card-events" id="timeline-card-events" hidden></ul>
+        </aside>
+      </div>
+
+      <div class="timeline-legend" id="timeline-legend" aria-label="Обозначения">
+        <span><b aria-hidden="true">○</b> старт</span>
+        <span><b aria-hidden="true">●</b> успех</span>
+        <span><b aria-hidden="true">×</b> ошибка</span>
+        <span><b aria-hidden="true">↩</b> возврат</span>
+        <span><b aria-hidden="true">‖</b> ожидание</span>
+        <span><b aria-hidden="true">·</b> событие</span>
+        <span><b aria-hidden="true">■</b> сейчас</span>
+      </div>
+    </section>
 
     <footer class="footnote">
       <span>Только чтение <code>.scrum</code></span>

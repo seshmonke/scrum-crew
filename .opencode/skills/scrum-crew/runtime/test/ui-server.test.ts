@@ -125,6 +125,8 @@ test("ui server serves the fixed static assets with strict content types", async
       ["/style.css", /text\/css/],
       ["/app.js", /javascript/],
       ["/scene.js", /javascript/],
+      ["/timeline.js", /javascript/],
+      ["/timeline.css", /text\/css/],
     ];
     for (const [path, type] of expectations) {
       const res = await rawRequest(server.port, path);
@@ -136,6 +138,10 @@ test("ui server serves the fixed static assets with strict content types", async
     }
     const html = await rawRequest(server.port, "/");
     assert.match(html.body, /Scrum Crew/);
+    assert.match(html.body, /role="tablist"/);
+    assert.match(html.body, /Хронология/);
+    assert.match(html.body, /id="panel-timeline"/);
+    assert.match(html.body, /href="\/timeline\.css"/);
     assert.equal(/https?:\/\//.test(html.body), false);
   } finally {
     await server.close();

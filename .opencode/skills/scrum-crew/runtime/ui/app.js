@@ -1,4 +1,5 @@
 import { createScene } from "./scene.js";
+import { createTimelineView } from "./timeline.js";
 
 const POLL_MS = 500;
 const MAX_FEED = 6;
@@ -54,6 +55,9 @@ const els = {
   feedCount: $("feed-count"),
   feedEmpty: $("feed-empty"),
   liveRegion: $("live-region"),
+  tabs: Array.from(document.querySelectorAll(".view-tab")),
+  panelOffice: $("panel-office"),
+  panelTimeline: $("panel-timeline"),
 };
 
 const canvas = $("office-canvas");
@@ -79,6 +83,53 @@ const scene = createScene(canvas, {
   onSelectRole(role) {
     onRoleActivated(role);
   },
+});
+
+const timelineView = createTimelineView();
+let activeView = location.hash === "#timeline" ? "timeline" : "office";
+
+function syncView() {
+  for (const tab of els.tabs) {
+    const active = tab.dataset.view === activeView;
+    tab.setAttribute("aria-selected", active ? "true" : "false");
+    tab.tabIndex = active ? 0 : -1;
+  }
+  els.panelOffice.hidden = activeView !== "office";
+  els.panelTimeline.hidden = activeView !== "timeline";
+  scene.setActive(activeView === "office");
+  if (activeView === "timeline") {
+    timelineView.activate();
+  } else {
+    timelineView.deactivate();
+    if (currentSnapshot) render(currentSnapshot, { resync: true });
+  }
+}
+
+function setView(view, options = {}) {
+  const next = view === "timeline" ? "timeline" : "office";
+  if (next === activeView && !options.force) return;
+  activeView = next;
+  if (!options.fromHash) {
+    const nextHash = next === "timeline" ? "#timeline" : "#office";
+    if (location.hash !== nextHash) history.replaceState(null, "", nextHash);
+  }
+  syncView();
+}
+
+for (const tab of els.tabs) {
+  tab.addEventListener("click", () => setView(tab.dataset.view));
+  tab.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    const other = els.tabs.find((item) => item !== tab);
+    if (!other || !other.dataset.view) return;
+    event.preventDefault();
+    setView(other.dataset.view);
+    other.focus();
+  });
+}
+
+window.addEventListener("hashchange", () => {
+  setView(location.hash === "#timeline" ? "timeline" : "office", { fromHash: true });
 });
 
 /* ---------- Formatting helpers ---------- */
@@ -602,6 +653,10 @@ function announce(snapshot) {
 function render(snapshot, options = {}) {
   currentSnapshot = snapshot;
   renderHeader(snapshot);
+  if (activeView !== "office") {
+    announce(snapshot);
+    return;
+  }
   renderRoleCards(snapshot);
   renderBubbles(snapshot);
   renderFeed(snapshot);
@@ -747,4 +802,5 @@ setInterval(() => {
   if (!document.hidden) updateClock();
 }, 1000);
 
+syncView();
 poll("initial");

@@ -1029,11 +1029,13 @@ export function createScene(canvas, options = {}) {
     }
   }
 
+  let active = true;
+
   function frame(now) {
     if (destroyed) return;
     const dt = Math.min(0.05, Math.max(0, (now - lastFrame) / 1000));
     lastFrame = now;
-    if (!document.hidden) {
+    if (active && !document.hidden) {
       if (prefersReduced()) {
         handoff = null;
         queue = [];
@@ -1093,6 +1095,10 @@ export function createScene(canvas, options = {}) {
     setSelected(role) {
       selected = role;
       canvas.dataset.selected = role || "";
+    },
+    setActive(next) {
+      active = Boolean(next);
+      if (active) lastFrame = performance.now();
     },
     destroy() {
       destroyed = true;

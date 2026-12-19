@@ -29,6 +29,8 @@ const ASSET_FILES: Record<string, { file: string; contentType: string }> = {
   "/style.css": { file: "style.css", contentType: "text/css; charset=utf-8" },
   "/app.js": { file: "app.js", contentType: "text/javascript; charset=utf-8" },
   "/scene.js": { file: "scene.js", contentType: "text/javascript; charset=utf-8" },
+  "/timeline.js": { file: "timeline.js", contentType: "text/javascript; charset=utf-8" },
+  "/timeline.css": { file: "timeline.css", contentType: "text/css; charset=utf-8" },
 };
 
 const SECURITY_HEADERS: Record<string, string> = {
