@@ -610,6 +610,7 @@ export function createHistoryReader(rootInput: string, options: HistoryReaderOpt
       return b.id.localeCompare(a.id);
     });
     const warnings = collectWarnings(items.flatMap((item) => item.warnings));
+    if (items.length === 0) warnings.push("Запусков пока нет: в .scrum нет истории запусков.");
     const runs: UiHistoryRun[] = items.map((item) => ({
       id: item.id,
       startedAt: item.startedAt,

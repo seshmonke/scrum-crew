@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSnapshot } from "./ui-model.ts";
+import { createHistoryReader, isSafeRunId, type UiHistoryReader } from "./ui-history.ts";
 
 export interface UiServerOptions {
   root: string;
@@ -74,7 +75,11 @@ function send(
   res.end(body);
 }
 
-export function createUiHandler(root: string, assets: Map<string, Asset>): (req: IncomingMessage, res: ServerResponse) => void {
+export function createUiHandler(
+  root: string,
+  assets: Map<string, Asset>,
+  history: UiHistoryReader = createHistoryReader(root),
+): (req: IncomingMessage, res: ServerResponse) => void {
   return (req, res) => {
     if (req.method !== "GET") {
       send(res, 405, { Allow: "GET", "Content-Type": "text/plain; charset=utf-8" }, "Method Not Allowed\n");
@@ -84,19 +89,42 @@ export function createUiHandler(root: string, assets: Map<string, Asset>): (req:
       send(res, 421, { "Content-Type": "text/plain; charset=utf-8" }, "Misdirected Request\n");
       return;
     }
-    let pathname: string;
+    let url: URL;
     try {
-      pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
+      url = new URL(req.url ?? "/", "http://127.0.0.1");
     } catch {
       send(res, 400, { "Content-Type": "text/plain; charset=utf-8" }, "Bad Request\n");
       return;
     }
+    const pathname = url.pathname;
     if (pathname === "/api/snapshot") {
       try {
         const snapshot = buildSnapshot(root, { now: new Date() });
         send(res, 200, { "Content-Type": "application/json; charset=utf-8" }, JSON.stringify(snapshot));
       } catch {
         send(res, 500, { "Content-Type": "application/json; charset=utf-8" }, '{"error":"snapshot_failed"}');
+      }
+      return;
+    }
+    if (pathname === "/api/history") {
+      try {
+        const now = new Date();
+        const runId = url.searchParams.get("run");
+        if (runId === null) {
+          const index = history.listRuns({ now });
+          send(res, 200, { "Content-Type": "application/json; charset=utf-8" }, JSON.stringify(index));
+        } else if (!isSafeRunId(runId)) {
+          send(res, 404, { "Content-Type": "application/json; charset=utf-8" }, '{"error":"run_not_found"}');
+        } else {
+          const timeline = history.getTimeline(runId, { now });
+          if (!timeline) {
+            send(res, 404, { "Content-Type": "application/json; charset=utf-8" }, '{"error":"run_not_found"}');
+          } else {
+            send(res, 200, { "Content-Type": "application/json; charset=utf-8" }, JSON.stringify(timeline));
+          }
+        }
+      } catch {
+        send(res, 500, { "Content-Type": "application/json; charset=utf-8" }, '{"error":"history_failed"}');
       }
       return;
     }
@@ -117,7 +145,8 @@ export async function startUiServer(options: UiServerOptions): Promise<UiServer>
     throw new Error("port must be an integer between 0 and 65535");
   }
   const assets = loadAssets();
-  const handler = createUiHandler(options.root, assets);
+  const history = createHistoryReader(options.root);
+  const handler = createUiHandler(options.root, assets, history);
   const server = createServer(handler);
   await new Promise<void>((resolve, reject) => {
     const onError = (error: Error): void => {

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { request as httpRequest } from "node:http";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startUiServer } from "../src/ui-server.ts";
@@ -188,6 +188,138 @@ test("ui server returns 200 with a warning for a malformed active run.json", asy
     assert.ok(snapshot.warnings.some((warning) => warning.includes("активного запуска")));
   } finally {
     await server.close();
+  }
+});
+
+function historyProject(): string {
+  const root = emptyProject();
+  writeFileSync(
+    join(root, ".scrum", "state.json"),
+    JSON.stringify({ schema: 1, phase: "BUILDING", sprint: 1, active_run: null, last_run: "run-1" }),
+  );
+  mkdirSync(join(root, ".scrum", "runs", "run-1"), { recursive: true });
+  writeFileSync(
+    join(root, ".scrum", "runs", "run-1", "run.json"),
+    JSON.stringify({
+      schema: 1,
+      id: "run-1",
+      sprint: 1,
+      status: "finished",
+      createdAt: "2026-12-18T10:00:00.000Z",
+      updatedAt: "2026-12-18T10:05:00.000Z",
+      taskId: "01.1",
+      phase: null,
+      attempt: 1,
+      reviewRound: 0,
+      usage: { tokens: 10, costUsd: 0.01, usageMissing: false },
+      worktree: "/abs/secret/.worktrees/01.1",
+      lastError: null,
+    }),
+  );
+  writeFileSync(
+    join(root, ".scrum", "events.jsonl"),
+    [
+      JSON.stringify({ ts: "2026-12-18T10:00:00.000Z", run: "run-1", task: "01.1", type: "run_started", data: {} }),
+      JSON.stringify({ ts: "2026-12-18T10:00:05.000Z", run: "run-1", task: "01.1", type: "task_picked", data: { tier: "T1" } }),
+      JSON.stringify({ ts: "2026-12-18T10:00:10.000Z", run: "run-1", task: "01.1", type: "attempt_started", data: { attempt: 1, phase: "WORKING" } }),
+    ].join("\n") + "\n",
+  );
+  return root;
+}
+
+test("ui server serves history index and timeline without writing to .scrum", async () => {
+  const root = historyProject();
+  const server = await startUiServer({ root, port: 0 });
+  try {
+    const before = snapshotTree(root);
+    const indexRes = await rawRequest(server.port, "/api/history");
+    assert.equal(indexRes.status, 200);
+    assert.equal(indexRes.headers["cache-control"], "no-store");
+    assert.match(String(indexRes.headers["content-type"]), /application\/json/);
+    assert.equal(String(indexRes.headers["content-security-policy"]).includes("unsafe-inline"), false);
+    const index = JSON.parse(indexRes.body) as {
+      version: number;
+      runs: { id: string; eventCount: number }[];
+    };
+    assert.equal(index.version, 1);
+    assert.equal(index.runs.length, 1);
+    assert.equal(index.runs[0]?.id, "run-1");
+    assert.equal(index.runs[0]?.eventCount, 3);
+
+    const timelineRes = await rawRequest(server.port, "/api/history?run=run-1");
+    assert.equal(timelineRes.status, 200);
+    assert.equal(timelineRes.headers["cache-control"], "no-store");
+    const timeline = JSON.parse(timelineRes.body) as {
+      version: number;
+      run: { id: string; worktree?: string };
+      events: { type: string }[];
+      segments: unknown[];
+    };
+    assert.equal(timeline.version, 1);
+    assert.equal(timeline.run.id, "run-1");
+    assert.equal(timeline.events.length, 3);
+    assert.equal(timelineRes.body.includes("/abs/secret"), false);
+    assert.equal(timelineRes.body.includes(root), false);
+    assert.equal(timelineRes.body.includes("worktree"), false);
+
+    appendFileSync(
+      join(root, ".scrum", "events.jsonl"),
+      `${JSON.stringify({ ts: "2026-12-18T10:00:20.000Z", run: "run-1", task: "01.1", type: "worker_finished", data: { exit: 0 } })}\n`,
+    );
+    const updated = await rawRequest(server.port, "/api/history?run=run-1");
+    const updatedTimeline = JSON.parse(updated.body) as { events: { type: string }[] };
+    assert.equal(updatedTimeline.events.length, 4);
+    assert.equal(updatedTimeline.events.at(-1)?.type, "worker_finished");
+
+    const missing = await rawRequest(server.port, "/api/history?run=missing");
+    assert.equal(missing.status, 404);
+    assert.match(String(missing.headers["content-type"]), /application\/json/);
+    const traversal = await rawRequest(server.port, "/api/history?run=..%2Fpackage.json");
+    assert.equal(traversal.status, 404);
+    const post = await rawRequest(server.port, "/api/history", { method: "POST" });
+    assert.equal(post.status, 405);
+    const foreign = await rawRequest(server.port, "/api/history", { headers: { Host: "evil.test" } });
+    assert.equal(foreign.status, 421);
+
+    writeFileSync(join(root, ".scrum", "events.jsonl"), "{broken\n");
+    const broken = await rawRequest(server.port, "/api/history?run=run-1");
+    assert.equal(broken.status, 200);
+    await rawRequest(server.port, "/api/snapshot");
+  } finally {
+    await server.close();
+  }
+});
+
+test("ui server history degrades on empty or malformed data and does not write to .scrum", async () => {
+  const root = emptyProject();
+  const before = snapshotTree(root);
+  const server = await startUiServer({ root, port: 0 });
+  try {
+    const index = await rawRequest(server.port, "/api/history");
+    assert.equal(index.status, 200);
+    const parsed = JSON.parse(index.body) as { runs: unknown[]; warnings: string[] };
+    assert.deepEqual(parsed.runs, []);
+    assert.ok(parsed.warnings.length > 0);
+    assert.deepEqual(snapshotTree(root), before);
+  } finally {
+    await server.close();
+  }
+
+  const broken = historyProject();
+  writeFileSync(join(broken, ".scrum", "runs", "run-1", "run.json"), "{bad");
+  writeFileSync(join(broken, ".scrum", "events.jsonl"), "{bad\n");
+  const beforeBroken = snapshotTree(broken);
+  const server2 = await startUiServer({ root: broken, port: 0 });
+  try {
+    const timeline = await rawRequest(server2.port, "/api/history?run=run-1");
+    assert.equal(timeline.status, 200);
+    const parsed = JSON.parse(timeline.body) as { run: { status: string }; warnings: string[]; events: unknown[] };
+    assert.equal(parsed.run.status, "unknown");
+    assert.deepEqual(parsed.events, []);
+    assert.ok(parsed.warnings.length > 0);
+    assert.deepEqual(snapshotTree(broken), beforeBroken);
+  } finally {
+    await server2.close();
   }
 });
 

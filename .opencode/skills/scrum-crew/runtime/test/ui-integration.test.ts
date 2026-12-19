@@ -79,6 +79,25 @@ test("ui snapshot follows a live fixture run without writing to .scrum", async (
     assert.equal(last.roles.runtime.status, "done");
     assert.ok(last.events.some((event) => event.type === "task_done"));
     assert.ok(last.events.some((event) => event.type === "run_finished"));
+
+    const runId = last.run?.id;
+    assert.ok(runId);
+    const historyRes = await fetch(`${server.url}api/history`, { cache: "no-store" });
+    assert.equal(historyRes.status, 200);
+    const history = (await historyRes.json()) as { version: number; runs: { id: string; status: string }[] };
+    assert.equal(history.version, 1);
+    assert.equal(history.runs.some((item) => item.id === runId && item.status === "finished"), true);
+    const timelineRes = await fetch(`${server.url}api/history?run=${encodeURIComponent(runId)}`, { cache: "no-store" });
+    assert.equal(timelineRes.status, 200);
+    const timeline = (await timelineRes.json()) as {
+      run: { id: string; status: string };
+      events: { type: string }[];
+    };
+    assert.equal(timeline.run.id, runId);
+    assert.equal(timeline.run.status, "finished");
+    assert.ok(timeline.events.some((event) => event.type === "task_done"));
+    assert.ok(timeline.events.some((event) => event.type === "run_finished"));
+    assert.equal(JSON.stringify(timeline).includes(project), false);
   } finally {
     if (server) await server.close();
     if (run.child.exitCode === null) run.child.kill("SIGTERM");
