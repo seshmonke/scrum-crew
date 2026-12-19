@@ -272,10 +272,49 @@ interface EventCache {
   offset: number;
   size: number;
   mtimeMs: number;
+  dev: number;
+  ino: number;
+  anchor: string;
   pending: string;
   events: CachedEvent[];
   truncated: boolean;
   nextOrder: number;
+}
+
+const ANCHOR_BYTES = 64;
+
+function anchorFromFd(fd: number, end: number): string | null {
+  const length = Math.min(ANCHOR_BYTES, end);
+  if (length <= 0) return "";
+  const buffer = Buffer.alloc(length);
+  let read = 0;
+  const start = end - length;
+  while (read < length) {
+    const count = readSync(fd, buffer, read, length - read, start + read);
+    if (count <= 0) return null;
+    read += count;
+  }
+  return buffer.toString("hex");
+}
+
+function anchorMatches(path: string, end: number, expected: string): boolean {
+  if (!expected) return false;
+  let fd: number | null = null;
+  try {
+    fd = openSync(path, "r");
+    const actual = anchorFromFd(fd, end);
+    return actual !== null && actual === expected;
+  } catch {
+    return false;
+  } finally {
+    if (fd !== null) {
+      try {
+        closeSync(fd);
+      } catch {
+        // ignore close errors
+      }
+    }
+  }
 }
 
 function parseEventLine(line: string, order: number): CachedEvent | null {
@@ -355,6 +394,9 @@ export function createHistoryReader(rootInput: string, options: HistoryReaderOpt
     offset: 0,
     size: 0,
     mtimeMs: 0,
+    dev: -1,
+    ino: -1,
+    anchor: "",
     pending: "",
     events: [],
     truncated: false,
@@ -366,6 +408,9 @@ export function createHistoryReader(rootInput: string, options: HistoryReaderOpt
     cache.offset = 0;
     cache.size = 0;
     cache.mtimeMs = 0;
+    cache.dev = -1;
+    cache.ino = -1;
+    cache.anchor = "";
     cache.pending = "";
     cache.events = [];
     cache.truncated = false;
@@ -406,7 +451,12 @@ export function createHistoryReader(rootInput: string, options: HistoryReaderOpt
       return;
     }
     if (cache.exists && cache.size === stat.size && cache.mtimeMs === stat.mtimeMs) return;
-    const appendable = cache.exists && stat.size > cache.offset;
+    const appendable =
+      cache.exists &&
+      stat.size > cache.offset &&
+      stat.dev === cache.dev &&
+      stat.ino === cache.ino &&
+      anchorMatches(store.eventsPath, cache.offset, cache.anchor);
     if (!appendable) resetCache();
 
     let fd: number | null = null;
@@ -430,6 +480,9 @@ export function createHistoryReader(rootInput: string, options: HistoryReaderOpt
       cache.offset = position;
       cache.size = position;
       cache.mtimeMs = stat.mtimeMs;
+      cache.dev = stat.dev;
+      cache.ino = stat.ino;
+      cache.anchor = anchorFromFd(fd, position) ?? "";
     } catch {
       resetCache();
     } finally {
@@ -480,46 +533,55 @@ export function createHistoryReader(rootInput: string, options: HistoryReaderOpt
     }
   }
 
-  function readTaskTitles(): Map<string, string> {
+  function readTaskTitles(): { titles: Map<string, string>; warning: string | null } {
     const titles = new Map<string, string>();
+    if (!existsSync(store.boardPath)) {
+      return { titles, warning: "board.json не найден — названия задач недоступны." };
+    }
     try {
       const raw: unknown = JSON.parse(readFileSync(store.boardPath, "utf8"));
-      if (!isRecord(raw) || !Array.isArray(raw.tasks)) return titles;
+      if (!isRecord(raw) || !Array.isArray(raw.tasks)) {
+        return { titles, warning: "Не удалось прочитать board.json — названия задач могут быть неполными." };
+      }
       for (const task of raw.tasks) {
         if (!isRecord(task)) continue;
         const id = cleanOptional(task.id, 24);
         const title = cleanOptional(task.title, 80);
         if (id && title) titles.set(id, title);
       }
+      return { titles, warning: null };
     } catch {
-      // board is optional for history
+      return { titles, warning: "Не удалось прочитать board.json — названия задач могут быть неполными." };
     }
-    return titles;
   }
 
-  function readTier(sprint: number | null, taskId: string | null): string | null {
-    if (sprint === null || !taskId || !isSafeRunId(taskId)) return null;
+  function readTier(sprint: number | null, taskId: string | null): { tier: string | null; warning: string | null } {
+    if (sprint === null || !taskId || !isSafeRunId(taskId)) return { tier: null, warning: null };
     try {
       const meta = parseBrief(readFileSync(join(store.taskDir(sprint, taskId), "brief.md"), "utf8"));
-      return meta.tier ? sanitizeLine(meta.tier, 4) : null;
+      return { tier: meta.tier ? sanitizeLine(meta.tier, 4) : null, warning: null };
     } catch {
-      return null;
+      return {
+        tier: null,
+        warning: `Не удалось прочитать brief.md задачи ${taskId} — tier и дорожка безопасности могут быть неполными.`,
+      };
     }
   }
 
   function readRunJson(id: string): { json: Record<string, unknown> | null; warning: string | null } {
     const path = store.runStatePath(id);
+    const warning = `Не удалось прочитать run.json запуска ${id}.`;
     if (!existsSync(path)) {
-      return { json: null, warning: null };
+      return { json: null, warning };
     }
     try {
       const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
       if (!isRecord(raw) || raw.id !== id) {
-        return { json: null, warning: `Не удалось прочитать run.json запуска ${id}.` };
+        return { json: null, warning };
       }
       return { json: raw, warning: null };
     } catch {
-      return { json: null, warning: `Не удалось прочитать run.json запуска ${id}.` };
+      return { json: null, warning };
     }
   }
 
@@ -533,13 +595,16 @@ export function createHistoryReader(rootInput: string, options: HistoryReaderOpt
     return warnings;
   }
 
-  function buildRunInfo(id: string, events: CachedEvent[], titles: Map<string, string>, stateInfo: { activeRun: string | null; sprint: number | null }): RunInfo {
+  function buildRunInfo(
+    id: string,
+    events: CachedEvent[],
+    titles: Map<string, string>,
+    boardWarning: string | null,
+    stateInfo: { activeRun: string | null; sprint: number | null },
+  ): RunInfo {
     const { json, warning } = readRunJson(id);
     const warnings: string[] = [];
     if (warning) warnings.push(warning);
-    if (!json && existsSync(store.runDir(id)) && events.length === 0) {
-      warnings.push(`Не удалось прочитать run.json запуска ${id}.`);
-    }
     const rawStatus = json ? asString(json.status) : null;
     let status = rawStatus && VALID_STATUSES.has(rawStatus) ? rawStatus : "unknown";
     if (status === "unknown" && events.length > 0) {
@@ -572,6 +637,9 @@ export function createHistoryReader(rootInput: string, options: HistoryReaderOpt
     const startedAt = (json ? asIso(json.createdAt) : null) ?? firstTs;
     const updatedAt = (json ? asIso(json.updatedAt) : null) ?? lastTs;
     const finishedAt = terminal ? updatedAt ?? lastTs ?? startedAt : null;
+    if (taskId && boardWarning) warnings.push(boardWarning);
+    const tierInfo = readTier(sprint, taskId);
+    if (tierInfo.warning) warnings.push(tierInfo.warning);
     return {
       id,
       runJson: json,
@@ -581,7 +649,7 @@ export function createHistoryReader(rootInput: string, options: HistoryReaderOpt
       sprint,
       taskId,
       taskTitle: taskId ? titles.get(taskId) ?? null : null,
-      taskTier: readTier(sprint, taskId),
+      taskTier: tierInfo.tier,
       startedAt,
       finishedAt,
       updatedAt,
@@ -599,10 +667,10 @@ export function createHistoryReader(rootInput: string, options: HistoryReaderOpt
     const generatedAt = now.toISOString();
     refresh();
     const grouped = eventsByRun();
-    const titles = readTaskTitles();
+    const { titles, warning: boardWarning } = readTaskTitles();
     const stateInfo = readStateInfo();
     const ids = sortedRunIds(grouped);
-    const items = ids.map((id) => buildRunInfo(id, grouped.get(id) ?? [], titles, stateInfo));
+    const items = ids.map((id) => buildRunInfo(id, grouped.get(id) ?? [], titles, boardWarning, stateInfo));
     items.sort((a, b) => {
       const aMs = a.startedAt ? Date.parse(a.startedAt) : 0;
       const bMs = b.startedAt ? Date.parse(b.startedAt) : 0;
@@ -634,9 +702,9 @@ export function createHistoryReader(rootInput: string, options: HistoryReaderOpt
     const grouped = eventsByRun();
     const events = grouped.get(runId) ?? [];
     if (!existsSync(store.runDir(runId)) && events.length === 0) return null;
-    const titles = readTaskTitles();
+    const { titles, warning: boardWarning } = readTaskTitles();
     const stateInfo = readStateInfo();
-    const info = buildRunInfo(runId, events, titles, stateInfo);
+    const info = buildRunInfo(runId, events, titles, boardWarning, stateInfo);
     const runWarnings = [...info.warnings];
     if (info.events.length === 0) runWarnings.push(`В запуске ${runId} пока нет событий.`);
     const warnings = collectWarnings(runWarnings);

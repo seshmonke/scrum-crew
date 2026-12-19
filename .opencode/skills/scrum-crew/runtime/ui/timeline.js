@@ -745,10 +745,9 @@ export function createTimelineView() {
       renderRunSelect();
       const targetRun = target ? index.runs.find((run) => run.id === target) : null;
       const stale = Boolean(timeline && targetRun && (timeline.run.status !== targetRun.status || timeline.run.active !== targetRun.active));
-      if (target && (changed || options.initial || !timeline || timeline.run?.id !== target || stale)) {
-        await loadTimeline(target, {
-          resetView: changed || options.initial || timeline?.run?.id !== target,
-        });
+      const missingTimeline = !timeline || timeline.run?.id !== target;
+      if (target && (changed || missingTimeline || stale)) {
+        await loadTimeline(target, { resetView: changed || missingTimeline });
       } else if (!target) {
         timeline = null;
         selected = null;

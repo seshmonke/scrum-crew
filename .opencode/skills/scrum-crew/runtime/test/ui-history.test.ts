@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHistoryReader, isSafeRunId } from "../src/ui-history.ts";
@@ -462,6 +462,75 @@ test("timeline redacts paths, control characters and secrets in details and last
   assert.match(verifyFailed?.detail ?? "", /boom/);
   assert.match(timeline.run.lastError ?? "", /<worktree>|\/a\.ts/);
   assert.match(timeline.run.lastError ?? "", /token=\*\*\*/);
+});
+
+test("history reader reparses a repaired partial tail and a larger rewritten file", () => {
+  const base = [
+    ev("2026-12-18T10:00:00.000Z", "run_started", {}),
+    ev("2026-12-18T10:00:05.000Z", "task_picked", { tier: "T1" }),
+  ];
+  const partial = '{"ts":"2026-12-18T10:00:10.000Z","run":"run-1","type":"attempt_st';
+  const root = setup({ events: `${base.join("\n")}\n${partial}` });
+  const reader = createHistoryReader(root);
+  assert.equal(reader.getTimeline("run-1", { now: NOW })?.events.length, 2);
+
+  const repaired = [
+    ...base,
+    ev("2026-12-18T10:00:20.000Z", "attempt_started", { attempt: 1, phase: "WORKING", note: "much longer than the broken partial line so the file grows" }),
+  ].join("\n") + "\n";
+  writeFileSync(join(root, ".scrum", "events.jsonl"), repaired);
+  const afterRepair = reader.getTimeline("run-1", { now: NOW });
+  assert.equal(afterRepair?.events.length, 3);
+  assert.equal(afterRepair?.events.at(-1)?.type, "attempt_started");
+
+  const rewritten = [
+    ev("2026-12-18T12:00:00.000Z", "run_started", {}),
+    ev("2026-12-18T12:00:05.000Z", "task_picked", { tier: "T1" }),
+    ev("2026-12-18T12:00:10.000Z", "attempt_started", { attempt: 1, phase: "WORKING" }),
+    ev("2026-12-18T12:00:15.000Z", "worker_finished", { exit: 0 }),
+  ].join("\n") + "\n";
+  assert.ok(rewritten.length > repaired.length);
+  writeFileSync(join(root, ".scrum", "events.jsonl"), rewritten);
+  const afterRewrite = reader.getTimeline("run-1", { now: NOW });
+  assert.equal(afterRewrite?.events.length, 4);
+  assert.equal(afterRewrite?.events[0]?.ts, "2026-12-18T12:00:00.000Z");
+  assert.equal(afterRewrite?.events.at(-1)?.type, "worker_finished");
+  assert.equal(afterRewrite?.events.some((event) => event.ts.startsWith("2026-12-18T10:00")), false);
+});
+
+test("history warns about missing or malformed board, brief and run.json", () => {
+  const noBoard = setup({
+    board: false,
+    events: `${ev("2026-12-18T10:00:00.000Z", "run_started", {})}\n`,
+  });
+  const noBoardIndex = createHistoryReader(noBoard).listRuns({ now: NOW });
+  assert.ok(noBoardIndex.warnings.some((warning) => warning.includes("board.json")));
+  assert.ok(createHistoryReader(noBoard).getTimeline("run-1", { now: NOW })?.warnings.some((warning) => warning.includes("board.json")));
+
+  const badBoard = setup({ events: `${ev("2026-12-18T10:00:00.000Z", "run_started", {})}\n` });
+  writeFileSync(join(badBoard, ".scrum", "board.json"), "{broken");
+  assert.ok(createHistoryReader(badBoard).getTimeline("run-1", { now: NOW })?.warnings.some((warning) => warning.includes("board.json")));
+
+  const badBrief = setup({ tier: "T2", events: `${ev("2026-12-18T10:00:00.000Z", "run_started", {})}\n` });
+  writeFileSync(join(badBrief, ".scrum", "sprints", "01", "tasks", "01.1", "brief.md"), "{broken");
+  const badBriefTimeline = createHistoryReader(badBrief).getTimeline("run-1", { now: NOW });
+  assert.equal(badBriefTimeline?.run.taskTier, null);
+  assert.ok(badBriefTimeline?.warnings.some((warning) => warning.includes("brief.md")));
+
+  const noRunJson = setup({
+    events: [
+      ev("2026-12-18T10:00:00.000Z", "run_started", {}),
+      ev("2026-12-18T10:05:00.000Z", "run_finished", {}),
+    ].join("\n") + "\n",
+  });
+  rmSync(join(noRunJson, ".scrum", "runs", "run-1", "run.json"));
+  const noRunTimeline = createHistoryReader(noRunJson).getTimeline("run-1", { now: NOW });
+  assert.ok(noRunTimeline);
+  assert.equal(noRunTimeline.events.length, 2);
+  assert.equal(noRunTimeline.run.status, "finished");
+  assert.ok(noRunTimeline.warnings.some((warning) => warning.includes("run.json")));
+  const noRunIndex = createHistoryReader(noRunJson).listRuns({ now: NOW });
+  assert.ok(noRunIndex.warnings.some((warning) => warning.includes("run.json")));
 });
 
 test("run without events degrades to a run bar and warning", () => {
