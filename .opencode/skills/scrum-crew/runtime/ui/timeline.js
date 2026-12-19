@@ -5,6 +5,9 @@ const PAD_LEFT = 18;
 const PAD_RIGHT = 190;
 const MIN_WIDTH = 640;
 const MIN_BAR_PX = 5;
+const MAX_PX_PER_MS = 0.2;
+const POLL_INDEX_MS = 5000;
+const POLL_RUN_MS = 1000;
 const NICE_STEPS = [
   1000, 5000, 10000, 15000, 30000, 60000, 120000, 300000, 600000, 900000,
   1800000, 3600000, 7200000, 21600000, 43200000, 86400000,
@@ -145,6 +148,17 @@ export function createTimelineView() {
   let selected = null;
   let lastTrigger = null;
   let requestSeq = 0;
+  let zoomMode = "fit";
+  let manualPxPerMs = null;
+  let following = true;
+  let resetScrollNext = false;
+  let lastScale = null;
+  let failures = 0;
+  let lastOkAt = null;
+  let indexTimer = null;
+  let runTimer = null;
+  let fetchingIndex = false;
+  let resizeTimer = null;
 
   function addFact(dl, term, value) {
     if (value === null || value === undefined || value === "") return;
@@ -280,6 +294,14 @@ export function createTimelineView() {
     return { min, max, nowMs };
   }
 
+  function applySelectionClasses() {
+    for (const node of els.svg.querySelectorAll(".tl-segment, .tl-event")) {
+      const kind = node.getAttribute("data-kind");
+      const id = node.getAttribute("data-id");
+      node.classList.toggle("is-selected", Boolean(selected && selected.kind === kind && selected.id === id));
+    }
+  }
+
   function bindActivate(node, kind, id) {
     const activate = (event) => {
       if (event.type === "keydown") {
@@ -288,15 +310,23 @@ export function createTimelineView() {
       }
       selected = { kind, id };
       lastTrigger = node;
-      renderBoard();
+      applySelectionClasses();
       renderCard();
     };
     node.addEventListener("click", activate);
     node.addEventListener("keydown", activate);
   }
 
+  function fitPxFor(duration, viewportWidth) {
+    const width = Math.max(MIN_WIDTH, viewportWidth);
+    return (width - PAD_LEFT - PAD_RIGHT) / duration;
+  }
+
   function renderBoard() {
     if (!timeline) return;
+    const focused = document.activeElement;
+    const focusedKind = focused && focused.getAttribute ? focused.getAttribute("data-kind") : null;
+    const focusedId = focused && focused.getAttribute ? focused.getAttribute("data-id") : null;
     renderLaneLabels();
     const svg = els.svg;
     svg.replaceChildren();
@@ -305,7 +335,11 @@ export function createTimelineView() {
     const duration = max - min || 1000;
     const viewportWidth = els.scroll.clientWidth || 860;
     const available = Math.max(MIN_WIDTH, viewportWidth) - PAD_LEFT - PAD_RIGHT;
-    const pxPerMs = available / duration;
+    const fitPx = fitPxFor(duration, viewportWidth);
+    const pxPerMs = zoomMode === "fit"
+      ? fitPx
+      : Math.min(Math.max(manualPxPerMs ?? fitPx, fitPx), MAX_PX_PER_MS);
+    lastScale = { min, max, pxPerMs, fitPx };
     const plotWidth = Math.max(MIN_WIDTH, viewportWidth, PAD_LEFT + PAD_RIGHT + duration * pxPerMs);
     const totalHeight = AXIS_HEIGHT + timeline.lanes.length * ROW_HEIGHT + 8;
     svg.setAttribute("width", String(Math.round(plotWidth)));
@@ -433,6 +467,84 @@ export function createTimelineView() {
         svg.append(group);
       }
     }
+
+    const wasReset = resetScrollNext;
+    resetScrollNext = false;
+    if (timeline.current && following) {
+      els.scroll.scrollLeft = els.scroll.scrollWidth;
+    } else if (wasReset) {
+      els.scroll.scrollLeft = 0;
+    }
+    if (focusedKind && focusedId && selected && selected.kind === focusedKind && selected.id === focusedId) {
+      const nextFocus = svg.querySelector(`[data-kind="${focusedKind}"][data-id="${focusedId}"]`);
+      if (nextFocus && typeof nextFocus.focus === "function") nextFocus.focus({ preventScroll: true });
+    }
+    updateControls();
+  }
+
+  function updateControls() {
+    if (!timeline) {
+      els.zoomIn.disabled = true;
+      els.zoomOut.disabled = true;
+      els.fit.disabled = true;
+      els.now.hidden = true;
+      return;
+    }
+    const { min, max } = computeRange();
+    const duration = max - min || 1000;
+    const viewportWidth = els.scroll.clientWidth || 860;
+    const fitPx = fitPxFor(duration, viewportWidth);
+    const currentPx = zoomMode === "fit"
+      ? fitPx
+      : Math.min(Math.max(manualPxPerMs ?? fitPx, fitPx), MAX_PX_PER_MS);
+    els.zoomOut.disabled = currentPx <= fitPx * 1.001;
+    els.zoomIn.disabled = currentPx >= MAX_PX_PER_MS * 0.999;
+    els.fit.disabled = zoomMode === "fit";
+    els.now.hidden = !(timeline.current && !following);
+  }
+
+  function zoomBy(factor) {
+    if (!timeline) return;
+    const range = computeRange();
+    const duration = range.max - range.min || 1000;
+    const viewportWidth = els.scroll.clientWidth || 860;
+    const fitPx = fitPxFor(duration, viewportWidth);
+    const oldPx = lastScale?.pxPerMs ?? fitPx;
+    const centerTime = range.min + (els.scroll.scrollLeft + els.scroll.clientWidth / 2 - PAD_LEFT) / oldPx;
+    const nextPx = Math.min(Math.max(oldPx * factor, fitPx), MAX_PX_PER_MS);
+    if (nextPx <= fitPx * 1.001) {
+      zoomMode = "fit";
+      manualPxPerMs = null;
+      following = Boolean(timeline.current);
+    } else {
+      zoomMode = "manual";
+      manualPxPerMs = nextPx;
+      following = false;
+    }
+    renderBoard();
+    const newPx = lastScale?.pxPerMs ?? nextPx;
+    els.scroll.scrollLeft = Math.max(0, PAD_LEFT + (centerTime - range.min) * newPx - els.scroll.clientWidth / 2);
+    updateControls();
+  }
+
+  function fitView() {
+    if (!timeline) return;
+    zoomMode = "fit";
+    manualPxPerMs = null;
+    following = Boolean(timeline.current);
+    resetScrollNext = true;
+    renderBoard();
+    if (timeline.current && following) {
+      els.scroll.scrollLeft = els.scroll.scrollWidth;
+      updateControls();
+    }
+  }
+
+  function jumpToNow() {
+    if (!timeline?.current) return;
+    following = true;
+    els.scroll.scrollLeft = els.scroll.scrollWidth;
+    updateControls();
   }
 
   function closeCard() {
@@ -440,7 +552,7 @@ export function createTimelineView() {
     selected = null;
     els.card.hidden = true;
     els.workbench.classList.remove("has-card");
-    renderBoard();
+    applySelectionClasses();
     if (lastTrigger && typeof lastTrigger.focus === "function") {
       lastTrigger.focus({ preventScroll: true });
     }
@@ -532,11 +644,18 @@ export function createTimelineView() {
       els.roles.replaceChildren();
       els.laneLabels.replaceChildren();
       els.svg.replaceChildren();
+      updateControls();
       return;
     }
     els.empty.hidden = true;
     if (!timeline) {
+      els.summary.replaceChildren();
+      els.roles.replaceChildren();
+      els.laneLabels.replaceChildren();
+      els.svg.replaceChildren();
       els.workbench.hidden = true;
+      els.card.hidden = true;
+      updateControls();
       return;
     }
     els.workbench.hidden = false;
@@ -545,9 +664,6 @@ export function createTimelineView() {
     renderBoard();
     renderCard();
   }
-
-  let failures = 0;
-  let lastOkAt = null;
 
   function noteFailure() {
     failures += 1;
@@ -573,20 +689,40 @@ export function createTimelineView() {
     }
   }
 
-  async function loadTimeline(runId) {
-    const seq = ++requestSeq;
-    const data = await fetchJson(`/api/history?run=${encodeURIComponent(runId)}`);
-    if (seq !== requestSeq) return;
-    if (!data || data.version !== 1 || !data.run || !Array.isArray(data.segments)) throw new Error("invalid timeline");
-    timeline = data;
-    failures = 0;
-    lastOkAt = new Date();
-    els.banner.hidden = true;
-    renderAll();
+  function resetViewForNewRun(data) {
+    zoomMode = "fit";
+    manualPxPerMs = null;
+    following = Boolean(data?.current);
+    resetScrollNext = true;
+    selected = null;
+    lastTrigger = null;
+    els.card.hidden = true;
+    els.workbench.classList.remove("has-card");
   }
 
-  async function refresh() {
-    if (!active) return;
+  async function loadTimeline(runId, options = {}) {
+    const seq = ++requestSeq;
+    try {
+      const data = await fetchJson(`/api/history?run=${encodeURIComponent(runId)}`);
+      if (seq !== requestSeq || selectedRunId !== runId) return false;
+      if (!data || data.version !== 1 || !data.run || !Array.isArray(data.segments)) throw new Error("invalid timeline");
+      const sameRun = timeline?.run?.id === data.run.id && !options.resetView;
+      if (!sameRun) resetViewForNewRun(data);
+      timeline = data;
+      failures = 0;
+      lastOkAt = new Date();
+      els.banner.hidden = true;
+      renderAll();
+      return true;
+    } catch {
+      noteFailure();
+      return false;
+    }
+  }
+
+  async function refreshIndex(options = {}) {
+    if (fetchingIndex) return false;
+    fetchingIndex = true;
     try {
       const data = await fetchJson("/api/history");
       if (!data || data.version !== 1 || !Array.isArray(data.runs)) throw new Error("invalid history");
@@ -594,43 +730,149 @@ export function createTimelineView() {
       failures = 0;
       lastOkAt = new Date();
       els.banner.hidden = true;
-      if (!selectedRunId || !index.runs.some((run) => run.id === selectedRunId)) {
+      const hadSelection = Boolean(selectedRunId && index.runs.some((run) => run.id === selectedRunId));
+      let target = hadSelection ? selectedRunId : null;
+      if (!target) {
         const activeRun = index.runs.find((run) => run.active);
-        selectedRunId = (activeRun ?? index.runs[0])?.id ?? null;
-        selected = null;
+        target = (activeRun ?? index.runs[0])?.id ?? null;
+      }
+      const changed = target !== selectedRunId;
+      if (changed) {
+        selectedRunId = target;
+        resetViewForNewRun(null);
+        renderCard();
       }
       renderRunSelect();
-      if (selectedRunId) await loadTimeline(selectedRunId);
-      else renderAll();
+      const targetRun = target ? index.runs.find((run) => run.id === target) : null;
+      const stale = Boolean(timeline && targetRun && (timeline.run.status !== targetRun.status || timeline.run.active !== targetRun.active));
+      if (target && (changed || options.initial || !timeline || timeline.run?.id !== target || stale)) {
+        await loadTimeline(target, {
+          resetView: changed || options.initial || timeline?.run?.id !== target,
+        });
+      } else if (!target) {
+        timeline = null;
+        selected = null;
+        renderAll();
+      } else if (timeline) {
+        renderSummary();
+        renderRoles();
+        updateControls();
+      }
+      return true;
     } catch {
       noteFailure();
+      return false;
+    } finally {
+      fetchingIndex = false;
     }
+  }
+
+  async function pollIndex() {
+    if (!active || document.hidden) return;
+    await refreshIndex();
+    scheduleRun();
+    scheduleIndex();
+  }
+
+  function scheduleIndex() {
+    if (indexTimer !== null) clearTimeout(indexTimer);
+    indexTimer = null;
+    if (!active || document.hidden) return;
+    const delay = failures > 0 ? Math.min(15000, POLL_INDEX_MS * 2 ** Math.min(failures - 1, 2)) : POLL_INDEX_MS;
+    indexTimer = setTimeout(() => {
+      indexTimer = null;
+      void pollIndex();
+    }, delay);
+  }
+
+  async function pollRun() {
+    runTimer = null;
+    if (!active || document.hidden) return;
+    const runId = selectedRunId;
+    const info = runId ? index?.runs.find((run) => run.id === runId) : null;
+    if (runId && info?.active) {
+      await loadTimeline(runId);
+    }
+    scheduleRun();
+  }
+
+  function scheduleRun() {
+    if (runTimer !== null) clearTimeout(runTimer);
+    runTimer = null;
+    if (!active || document.hidden) return;
+    const info = selectedRunId ? index?.runs.find((run) => run.id === selectedRunId) : null;
+    if (!info?.active) return;
+    const delay = failures > 0 ? Math.min(5000, POLL_RUN_MS * 2 ** Math.min(failures - 1, 3)) : POLL_RUN_MS;
+    runTimer = setTimeout(() => {
+      void pollRun();
+    }, delay);
+  }
+
+  async function resume() {
+    await refreshIndex({ initial: true });
+    scheduleRun();
+    scheduleIndex();
   }
 
   els.run.addEventListener("change", () => {
     const next = els.run.value;
     if (!next || next === selectedRunId) return;
     selectedRunId = next;
-    selected = null;
-    els.card.hidden = true;
-    els.workbench.classList.remove("has-card");
-    loadTimeline(next).catch(() => noteFailure());
+    timeline = null;
+    resetViewForNewRun(null);
+    renderCard();
+    renderAll();
+    void loadTimeline(next, { resetView: true });
   });
 
+  els.scroll.addEventListener("scroll", () => {
+    if (!timeline) return;
+    const atRight = els.scroll.scrollLeft + els.scroll.clientWidth >= els.scroll.scrollWidth - 24;
+    following = atRight;
+    updateControls();
+  });
+  els.zoomIn.addEventListener("click", () => zoomBy(1.6));
+  els.zoomOut.addEventListener("click", () => zoomBy(1 / 1.6));
+  els.fit.addEventListener("click", fitView);
+  els.now.addEventListener("click", jumpToNow);
   els.cardClose.addEventListener("click", closeCard);
+
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !els.card.hidden) closeCard();
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      if (indexTimer !== null) clearTimeout(indexTimer);
+      if (runTimer !== null) clearTimeout(runTimer);
+      indexTimer = null;
+      runTimer = null;
+      return;
+    }
+    if (active) void resume();
+  });
+
+  window.addEventListener("resize", () => {
+    if (resizeTimer !== null) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      resizeTimer = null;
+      if (active && timeline) renderBoard();
+    }, 120);
   });
 
   function activate() {
     if (active) return;
     active = true;
-    refresh().catch(() => noteFailure());
+    void resume();
   }
 
   function deactivate() {
     active = false;
+    if (indexTimer !== null) clearTimeout(indexTimer);
+    if (runTimer !== null) clearTimeout(runTimer);
+    indexTimer = null;
+    runTimer = null;
   }
 
-  return { activate, deactivate, refresh };
+  return { activate, deactivate, refresh: () => refreshIndex({ initial: true }) };
 }
