@@ -117,6 +117,7 @@ test("manual resume after attempts grants an explicit extra attempt without reus
 test("review round history is preserved: resume after review_rounds creates a new round file", () => {
   const project = copyFixture((dir) => {
     setConfig(dir, (config) => {
+      config.limits.maxAttempts = 1;
       config.limits.maxReviewRounds = 1;
     });
     const scenario = readScenario(dir);
@@ -151,6 +152,7 @@ test("review round history is preserved: resume after review_rounds creates a ne
   const resumedEvent = events.find((event) => event.type === "run_resumed");
   assert.equal(resumedEvent?.data.reason, "review_rounds");
   assert.equal(resumedEvent?.data.granted?.reviewRounds, 1);
+  assert.equal(resumedEvent?.data.granted?.attempts, 1);
   const verdicts = events.filter((event) => event.type === "review_verdict").map((event) => event.data.round);
   assert.deepEqual(verdicts, [1, 2]);
   const finalStatus = JSON.parse(runCli(project, ["status", "--json"]).stdout) as {
@@ -249,6 +251,30 @@ test("attempts limit in VERIFYING resumes in FIXING with explicit extra attempt"
   assert.equal(resumed.status, 0, resumed.stderr + resumed.stdout);
   const board = readJson<{ tasks: { status: string }[] }>(project, ".scrum/board.json");
   assert.equal(board.tasks[0]?.status, "done");
+});
+
+test("re-picked task seeds review round from existing review files and preserves history", () => {
+  const project = copyFixture((dir) => {
+    mkdirSync(join(dir, ".scrum/reviews"), { recursive: true });
+    writeFileSync(
+      join(dir, ".scrum/reviews/01-01.1-r1.md"),
+      "---\ntask: \"01.1\"\nverdict: REQUEST_CHANGES\npr: null\nround: 1\nreviewer: \"scrum-reviewer\"\nblocking:\n  - severity: P2\n    file: src/answer.mjs:1\n    finding: \"Old verdict.\"\n---\n\n# Old review\n",
+    );
+    const scenario = readScenario(dir);
+    scenario.steps["worker:1"] = GOOD_WORKER;
+    scenario.steps["reviewer:2"] = APPROVE;
+    writeScenario(dir, scenario);
+  });
+  const result = runCli(project, ["run", "--sprint", "1"]);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  const board = readJson<{ tasks: { status: string }[] }>(project, ".scrum/board.json");
+  assert.equal(board.tasks[0]?.status, "done");
+  assert.match(readFileSync(join(project, ".scrum/reviews/01-01.1-r1.md"), "utf8"), /REQUEST_CHANGES/);
+  assert.equal(existsSync(join(project, ".scrum/reviews/01-01.1-r2.md")), true);
+  assert.match(readFileSync(join(project, ".scrum/reviews/01-01.1-r2.md"), "utf8"), /APPROVE/);
+  const events = readEvents(project);
+  const verdicts = events.filter((event) => event.type === "review_verdict").map((event) => event.data.round);
+  assert.deepEqual(verdicts, [2]);
 });
 
 test("ci_red pause resumes with explicit extra CI cycle, attempt and review round", () => {

@@ -43,7 +43,8 @@ test("preflight reports missing contract fields unless an explicit residual PBI 
       editFile(dir, ".scrum/sprints/01/tasks/01.1/brief.md", (content) => {
         let next = content
           .replace('change: "No spec change: fixture"', 'change: "01-test-change"')
-          .replace('  - "src/"\n  - "tests/"\n', '  - "src/"\n  - "tests/"\n  - "packages/shared/"\n');
+          .replace('  - "src/"\n  - "tests/"\n', '  - "src/"\n  - "tests/"\n  - "packages/shared/"\n')
+          .replace("## Output format", "- AC-3: returns `missingFromAc`.\n\n## Output format");
         if (withResidual) next = next.replace("## Output format", "Residual PBI: PBI-TEST-1\n\n## Output format");
         return next;
       });
@@ -70,6 +71,7 @@ test("preflight reports missing contract fields unless an explicit residual PBI 
   const missing = runCli(prepare(false), ["validate"]);
   assert.equal(missing.status, 3, missing.stderr + missing.stdout);
   assert.match(missing.stderr, /refundedKopecks/);
+  assert.match(missing.stderr, /missingFromAc/);
   assert.match(missing.stderr, /not found in shared\/API schemas/);
   assert.match(missing.stderr, /Residual PBI/);
   assert.match(missing.stderr, /warning: task 01\.1: changes shared contract/);

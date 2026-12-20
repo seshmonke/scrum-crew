@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type { BoardFile, BoardTask, BriefMeta, StateFile } from "./types.ts";
 import { Store } from "./store.ts";
-import { parseBrief } from "./schemas.ts";
+import { parseBrief, parseReview } from "./schemas.ts";
 import { residualPbiRegistered } from "./preflight.ts";
 import { padSprint, toPosix } from "./util.ts";
 
@@ -131,10 +131,10 @@ function checkLiveLinks(root: string, file: string, errors: string[]): void {
   }
 }
 
-function latestReviewFile(root: string, pad: string, taskId: string): string | null {
+function latestReviewFile(root: string, pad: string, taskId: string, security = false): string | null {
   const dir = join(root, ".scrum/reviews");
   if (!existsSync(dir)) return null;
-  const prefix = `${pad}-${taskId}-r`;
+  const prefix = `${pad}-${taskId}${security ? "-security" : ""}-r`;
   let best: { filename: string; round: number } | null = null;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (!entry.isFile()) continue;
@@ -160,7 +160,7 @@ function buildTrace(
   ];
   for (const task of tasks) {
     const meta = briefs.get(task.id) ?? null;
-    const reviewFile = latestReviewFile(root, pad, task.id);
+    const reviewFile = latestReviewFile(root, pad, task.id, false);
     const row = {
       Task: task.id,
       Brief: `[brief](tasks/${task.id}/brief.md)`,
@@ -277,6 +277,27 @@ export function validateClose(
     if (!hasNonEmptyFile(join(dir, "evidence"))) {
       errors.push(`task ${task.id}: evidence/ has no non-empty files`);
     }
+    const meta = briefs.get(task.id) ?? null;
+    const checkReview = (security: boolean): void => {
+      const file = latestReviewFile(root, pad, task.id, security);
+      const label = security ? "security review" : "review";
+      if (!file) {
+        errors.push(`task ${task.id}: ${label} artifact missing`);
+        return;
+      }
+      try {
+        const review = parseReview(readFileSync(join(root, ".scrum/reviews", file), "utf8")).meta;
+        if (review.verdict !== "APPROVE") {
+          errors.push(`task ${task.id}: latest ${label} ${file} is ${review.verdict}, expected APPROVE`);
+        }
+      } catch (error) {
+        errors.push(
+          `task ${task.id}: ${label} ${file} is invalid: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    };
+    checkReview(false);
+    if (meta?.tier === "T2") checkReview(true);
   }
 
   const changes = new Set<string>();
@@ -287,6 +308,7 @@ export function validateClose(
 
   const sprintFile = store.sprintFile(sprint);
   if (!existsSync(sprintFile)) errors.push(`sprint file missing: .scrum/sprints/${pad}/sprint.md`);
+  if (!existsSync(store.mapPath)) errors.push("README.md: .scrum/README.md not found");
   checkLiveLinks(root, store.mapPath, errors);
   checkLiveLinks(root, sprintFile, errors);
 
@@ -299,6 +321,11 @@ export function validateClose(
         errors.push(`trace table is stale: task ${task.id} is missing from sprint.md`);
       } else if (traced !== task.status) {
         errors.push(`trace table is stale: task ${task.id} status "${traced}" != "${task.status}"`);
+      }
+    }
+    for (const tracedTask of statuses.keys()) {
+      if (!taskIds.has(tracedTask)) {
+        errors.push(`trace table is stale: unknown task ${tracedTask} in sprint.md`);
       }
     }
   }

@@ -21,7 +21,7 @@ export interface CheckSummary {
 function normalizeCheckBucket(value: string | undefined): string {
   const normalized = (value ?? "").trim().toLowerCase();
   if (["pass", "success"].includes(normalized)) return "pass";
-  if (["skipping", "skip", "neutral", "stale"].includes(normalized)) return "skipping";
+  if (["skipping", "skip", "neutral"].includes(normalized)) return "skipping";
   if (["fail", "failure", "error", "timed_out"].includes(normalized)) return "fail";
   if (["cancel", "cancelled", "canceled", "action_required"].includes(normalized)) return "cancel";
   return "pending";
@@ -131,7 +131,19 @@ export class GitHubClient {
   }
 
   async checks(number: number): Promise<CheckSummary> {
-    const result = await this.gh(["pr", "checks", String(number), "--json", "bucket,state,name"], true, 30_000);
+    let result: CommandResult;
+    try {
+      result = await this.gh(["pr", "checks", String(number), "--json", "bucket,state,name"], true, 30_000);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return {
+        ok: false,
+        pending: true,
+        failed: false,
+        buckets: {},
+        detail: `transient error: ${message}`,
+      };
+    }
     const buckets: Record<string, string> = {};
     let parsed: { bucket?: string; state?: string; name?: string }[] | null = null;
     try {

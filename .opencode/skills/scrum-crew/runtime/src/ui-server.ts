@@ -1,10 +1,12 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { existsSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSnapshot } from "./ui-model.ts";
 import { createHistoryReader, isSafeRunId, type UiHistoryReader } from "./ui-history.ts";
 import { Store } from "./store.ts";
+import { sanitizeLocalPaths } from "./public-rules.ts";
 
 export interface UiServerOptions {
   root: string;
@@ -123,7 +125,7 @@ export function createUiHandler(
         return;
       }
       try {
-        const body = readFileSync(briefPath, "utf8");
+        const body = sanitizeLocalPaths(readFileSync(briefPath, "utf8"), [root, tmpdir()]);
         send(res, 200, { "Content-Type": "text/plain; charset=utf-8" }, body);
       } catch {
         send(res, 500, { "Content-Type": "text/plain; charset=utf-8" }, "Internal Server Error\n");
