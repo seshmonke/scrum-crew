@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { isKnownRole, loadRoleCard, rolePrompt, roleTitle } from "../src/roles.ts";
+import { isKnownRole, loadRoleCard, ROLE_SLUGS, rolePrompt, roleTitle } from "../src/roles.ts";
 import { parseBrief } from "../src/schemas.ts";
 import { copyFixture, editFile, readJson, runCli, writeJson } from "./helpers/fixture.ts";
 
@@ -85,4 +85,14 @@ test("fixture ready task receives role card, board owner hat and keeps old done 
   writeJson(legacyReady, ".scrum/board.json", boardData);
   const doneWithoutRole = runCli(legacyReady, ["validate"]);
   assert.equal(doneWithoutRole.status, 0, doneWithoutRole.stderr + doneWithoutRole.stdout);
+});
+
+test("every role slug has its own card file and prompt loads only that card", () => {
+  for (const slug of ROLE_SLUGS) {
+    const card = loadRoleCard(slug);
+    assert.ok(card.startsWith("## "), `missing card for ${slug}`);
+    assert.match(card, new RegExp(roleTitle(slug)?.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") ?? slug));
+    const prompt = rolePrompt(slug);
+    assert.match(prompt, new RegExp(`references/roles/${slug}\\.md`));
+  }
 });

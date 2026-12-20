@@ -21,7 +21,12 @@
   src/machine.ts      таблица переходов состояний задачи
   src/adapters.ts     AgentRunner: OpenCode и fake
   src/process.ts      запуск процессов, таймауты, STOP, группы процессов, потоковые логи
-  src/loop.ts         основной цикл и шаги фаз
+  src/loop.ts         основной цикл, выбор задачи, подготовка и worker-фаза
+  src/loop-context.ts EXIT, опции и LoopContext
+  src/loop-support.ts состояние, persist, лимиты, STOP, brief hash
+  src/loop-prompts.ts prompt worker/reviewer и вопрос
+  src/loop-review.ts  verify, RED-проба, ревью и approve
+  src/loop-merge.ts   идемпотентный merge, PR/checks, завершение задачи
   src/util.ts         атомарная запись, glob, пути, утилиты
   src/tail.ts         чтение хвоста файла и разбор завершённых строк
   src/activity.ts     разбор NDJSON OpenCode в безопасные действия инструментов

@@ -60,35 +60,26 @@ export function roleTitle(role: string): string | null {
   return ROLE_CARDS[role];
 }
 
-function rolesFilePath(): string {
+function roleCardPath(role: RoleSlug): string {
   const here = dirname(fileURLToPath(import.meta.url));
-  return resolve(here, "../../references/roles.md");
+  return resolve(here, `../../references/roles/${role}.md`);
 }
 
 export function loadRoleCard(role: string): string {
-  const title = roleTitle(role);
-  if (!title) return "";
-  const path = rolesFilePath();
+  if (!isKnownRole(role)) return "";
+  const path = roleCardPath(role);
   if (!existsSync(path)) return "";
-  const source = readFileSync(path, "utf8");
-  const lines = source.split(/\r?\n/);
-  const start = lines.findIndex((line) => line.trim() === `## ${title}`);
-  if (start < 0) return "";
-  let end = lines.length;
-  for (let index = start + 1; index < lines.length; index += 1) {
-    if (lines[index]?.startsWith("## ")) {
-      end = index;
-      break;
-    }
-  }
-  return lines.slice(start, end).join("\n").trim();
+  return readFileSync(path, "utf8").trim();
 }
 
 export function rolePrompt(role: string, skills: string[] = []): string {
   const title = roleTitle(role) ?? role;
+  const cardPath = isKnownRole(role)
+    ? `.opencode/skills/scrum-crew/references/roles/${role}.md`
+    : ".opencode/skills/scrum-crew/references/roles.md";
   const lines = [
     `Роль: ${title} (${role}).`,
-    `Карточка роли: .opencode/skills/scrum-crew/references/roles.md — раздел «${title}».`,
+    `Карточка роли: ${cardPath}.`,
   ];
   const card = loadRoleCard(role);
   if (card) {

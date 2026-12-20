@@ -152,7 +152,8 @@ worktree вручную. После завершения run артефакты 
 
 ## Роли
 
-15 карточек + on-demand hats — `references/roles.md`. Границы записи:
+15 карточек + on-demand hats — индекс `references/roles.md`, карточки в
+`references/roles/<slug>.md`. Границы записи:
 
 - Роль — шляпа; один owner на задачу.
 - Автор не ревьюит себя; рантайм не даёт агентам push/merge/PR.
