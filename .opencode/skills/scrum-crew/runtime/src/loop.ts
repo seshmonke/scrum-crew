@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type {
   AgentRunRequest,
@@ -27,12 +28,18 @@ import {
   checkProtectedPaths,
   checkSize,
   runRedProbe,
+  sanitizeArtifacts,
+  sanitizeLocalPaths,
   validateReviewFile,
   verifyEvidenceText,
 } from "./gates.ts";
+import { findPublicViolations, isForbiddenPublicPath, SKIP_CONTENT_FILES } from "./public-rules.ts";
 import {
   changedNames,
   commitAll,
+  commitStaged,
+  stageAll,
+  stagedNames,
   currentBranch,
   deleteBranch,
   ensureGitExclude,
@@ -157,6 +164,30 @@ function newRunState(id: string, sprint: number, config: LoopConfig, maxTasks: n
     worktree: null,
     configHash: sha256(JSON.stringify(config)),
   };
+}
+
+async function checkStagedPublicRules(worktree: string): Promise<string[]> {
+  const reasons: string[] = [];
+  for (const path of await stagedNames(worktree)) {
+    if (isForbiddenPublicPath(path)) {
+      reasons.push(`${path}: forbidden path`);
+      continue;
+    }
+    if (SKIP_CONTENT_FILES.has(path)) continue;
+    const full = join(worktree, path);
+    if (!existsSync(full)) continue;
+    let text: string;
+    try {
+      text = readFileSync(full, "utf8");
+    } catch {
+      continue;
+    }
+    if (text.includes("\0")) continue;
+    for (const violation of findPublicViolations(text)) {
+      reasons.push(`${path}:${violation.line}: ${violation.label}`);
+    }
+  }
+  return reasons;
 }
 
 function makeRunId(): string {
@@ -489,6 +520,7 @@ function promptHeader(ctx: LoopContext): string {
     `Прочитай AGENTS.md, .scrum/README.md и ${taskDir}/brief.md.`,
     `Разрешённые пути (owns): ${(ctx.brief?.owns ?? []).join(", ")}.`,
     `Артефакты пиши в ${taskDir}/: report.md, handoff.md, evidence/.`,
+    "Тестовые данные: только вымышленные; телефон собирай из частей/helper, не пиши полный 11-значный номер даже в комментариях/примерах/регулярках (check:public); email только example.com/example.org.",
     "Не пиши state/board/events/budget/README/reviews/questions, не делай push/merge/PR, не меняй чужие файлы.",
   ].join("\n");
 }
@@ -590,7 +622,11 @@ async function checkTaskQuestion(ctx: LoopContext): Promise<boolean> {
   const taskDir = ctx.store.worktreeTaskDir(ctx.run.worktree, ctx.run.sprint, ctx.run.taskId);
   const questionFile = join(taskDir, "question.md");
   if (!existsSync(questionFile)) return false;
-  const content = readFileSync(questionFile, "utf8").trim();
+  const content = sanitizeLocalPaths(readFileSync(questionFile, "utf8").trim(), [
+    ctx.run.worktree,
+    ctx.root,
+    tmpdir(),
+  ]);
   if (content === "") return false;
   const questionsDir = join(ctx.store.scrumDir, "questions");
   const existing = existsSync(questionsDir)
@@ -612,6 +648,7 @@ async function checkTaskQuestion(ctx: LoopContext): Promise<boolean> {
   ].join("\n");
   atomicWriteFileSync(ctx.store.questionPath(id), body);
   rmSync(questionFile, { force: true });
+  updateTask(ctx, ctx.run.taskId, { question: `.scrum/questions/${id}.md` });
   ctx.store.checkpointTask(ctx.run.id, ctx.run.taskId, taskDir);
   event(ctx, "question_asked", { questionId: id, artifact: `.scrum/questions/${id}.md` });
   ctx.run.status = "paused";
@@ -624,7 +661,7 @@ async function checkTaskQuestion(ctx: LoopContext): Promise<boolean> {
 
 async function handleWorkerPhase(ctx: LoopContext, phase: "WORKING" | "FIXING"): Promise<number | null> {
   if (!ctx.run.taskId || !ctx.brief || !ctx.run.worktree) throw new Error("worker phase without prepared task");
-  const isResumeAfterQuestion = phase === "WORKING" && ctx.run.resumeAfterQuestion;
+  const isResumeAfterQuestion = ctx.run.resumeAfterQuestion;
   const replaying = Boolean(ctx.replayingStep && ctx.run.currentStep?.name.startsWith("worker:"));
   if (!isResumeAfterQuestion && !replaying) {
     if (ctx.run.attempt >= ctx.config.limits.maxAttempts) {
@@ -712,16 +749,22 @@ async function verifyOnce(
   if (result.exitCode === 0 && !result.error && !result.timedOut && !result.stopped) {
     reasons.length = 0;
   }
-  const combined = `${result.stdout}${result.stderr ? `\n${result.stderr}` : ""}`;
-  const evidence = verifyEvidenceText({
-    command,
-    cwd,
-    head,
-    exitCode: result.exitCode,
-    timedOut: result.timedOut,
-    stopped: result.stopped,
-    output: combined,
-  });
+  const combined = sanitizeLocalPaths(
+    `${result.stdout}${result.stderr ? `\n${result.stderr}` : ""}`,
+    [cwd, ctx.root, tmpdir()],
+  );
+  const evidence = sanitizeLocalPaths(
+    verifyEvidenceText({
+      command,
+      cwd,
+      head,
+      exitCode: result.exitCode,
+      timedOut: result.timedOut,
+      stopped: result.stopped,
+      output: combined,
+    }),
+    [cwd, ctx.root, tmpdir()],
+  );
   atomicWriteFileSync(join(evidenceDir, evidenceName), evidence);
   atomicWriteFileSync(join(ctx.store.runLogDir(ctx.run.id, ctx.run.taskId), evidenceName), evidence);
   ctx.store.checkpointTask(ctx.run.id, ctx.run.taskId, taskDir);
@@ -739,7 +782,35 @@ async function handleVerifying(ctx: LoopContext): Promise<number | null> {
   ctx.run.currentStep = { name: "verify", key: `verify:${ctx.run.attempt}`, startedAt: nowIso() };
   persist(ctx);
 
-  await commitAll(worktree, `task ${taskId}: attempt ${ctx.run.attempt}`);
+  sanitizeArtifacts(taskDir, [worktree, ctx.root, tmpdir()]);
+  await stageAll(worktree);
+  const publicViolations = await checkStagedPublicRules(worktree);
+  if (publicViolations.length > 0) {
+    const publicReasons = publicViolations.map((violation) => `public check failed: ${violation}`);
+    event(ctx, "verify_failed", { attempt: ctx.run.attempt, reasons: publicReasons });
+    const skipped = sanitizeLocalPaths(
+      verifyEvidenceText({
+        command: "public-check",
+        cwd: worktree,
+        head: await revParse(worktree, "HEAD"),
+        exitCode: 1,
+        timedOut: false,
+        stopped: false,
+        output: `verify skipped because public check failed:\n${publicViolations.join("\n")}`,
+      }),
+      [worktree, ctx.root, tmpdir()],
+    );
+    atomicWriteFileSync(join(evidenceDir, `verify-${ctx.run.attempt}.txt`), skipped);
+    ctx.store.checkpointTask(ctx.run.id, taskId, taskDir);
+    ctx.run.currentStep = null;
+    ctx.run.lastError = publicReasons.join("; ");
+    updateTask(ctx, taskId, { status: "changes_requested", reason: ctx.run.lastError });
+    if (ctx.run.attempt >= ctx.config.limits.maxAttempts) return handleLimit(ctx, "attempts");
+    setPhase(ctx, "FIXING");
+    persist(ctx);
+    return null;
+  }
+  await commitStaged(worktree, `task ${taskId}: attempt ${ctx.run.attempt}`);
   const changed = await changedNames(worktree, ctx.run.baseSha);
   const reasons: string[] = [];
   const diffNonArtifact = changed.filter((path) => !path.startsWith(artifactPrefix(ctx.run.sprint, taskId)));
@@ -806,7 +877,23 @@ async function handleVerifying(ctx: LoopContext): Promise<number | null> {
       if (verify.ok) event(ctx, "verify_passed", { attempt: ctx.run.attempt, command });
       else event(ctx, "verify_failed", { attempt: ctx.run.attempt, command, reasons: verify.reasons });
     } else {
-      const skipped = verifyEvidenceText({
+      const skipped = sanitizeLocalPaths(
+        verifyEvidenceText({
+          command: "verify",
+          cwd: worktree,
+          head: await revParse(worktree, "HEAD"),
+          exitCode: 1,
+          timedOut: false,
+          stopped: false,
+          output: `verify skipped because static gates failed:\n${reasons.join("\n")}`,
+        }),
+        [worktree, ctx.root, tmpdir()],
+      );
+      atomicWriteFileSync(join(evidenceDir, `verify-${ctx.run.attempt}.txt`), skipped);
+    }
+  } else {
+    const skipped = sanitizeLocalPaths(
+      verifyEvidenceText({
         command: "verify",
         cwd: worktree,
         head: await revParse(worktree, "HEAD"),
@@ -814,23 +901,27 @@ async function handleVerifying(ctx: LoopContext): Promise<number | null> {
         timedOut: false,
         stopped: false,
         output: `verify skipped because static gates failed:\n${reasons.join("\n")}`,
-      });
-      atomicWriteFileSync(join(evidenceDir, `verify-${ctx.run.attempt}.txt`), skipped);
-    }
-  } else {
-    const skipped = verifyEvidenceText({
-      command: "verify",
-      cwd: worktree,
-      head: await revParse(worktree, "HEAD"),
-      exitCode: 1,
-      timedOut: false,
-      stopped: false,
-      output: `verify skipped because static gates failed:\n${reasons.join("\n")}`,
-    });
+      }),
+      [worktree, ctx.root, tmpdir()],
+    );
     atomicWriteFileSync(join(evidenceDir, `verify-${ctx.run.attempt}.txt`), skipped);
     event(ctx, "verify_failed", { attempt: ctx.run.attempt, reasons });
   }
-  await commitAll(worktree, `task ${taskId}: evidence ${ctx.run.attempt}`);
+  sanitizeArtifacts(taskDir, [worktree, ctx.root, tmpdir()]);
+  await stageAll(worktree);
+  const latePublicViolations = await checkStagedPublicRules(worktree);
+  if (latePublicViolations.length > 0) {
+    reasons.push(...latePublicViolations.map((violation) => `public check failed: ${violation}`));
+    ctx.run.lastError = reasons.join("; ");
+    ctx.store.checkpointTask(ctx.run.id, taskId, taskDir);
+    ctx.run.currentStep = null;
+    updateTask(ctx, taskId, { status: "changes_requested", reason: ctx.run.lastError });
+    if (ctx.run.attempt >= ctx.config.limits.maxAttempts) return handleLimit(ctx, "attempts");
+    setPhase(ctx, "FIXING");
+    persist(ctx);
+    return null;
+  }
+  await commitStaged(worktree, `task ${taskId}: evidence ${ctx.run.attempt}`);
   ctx.store.checkpointTask(ctx.run.id, taskId, taskDir);
   ctx.run.currentStep = null;
   if (reasons.length === 0 && verifyOk && !stopped) {
@@ -953,7 +1044,11 @@ async function runReviewSession(ctx: LoopContext, security: boolean): Promise<nu
     : `.scrum/reviews/${padSprint(ctx.run.sprint)}-${taskId}-r${round}.md`;
   const worktreeReview = join(worktree, rel);
   if (!existsSync(worktreeReview)) throw new Error(`review artifact missing: ${rel}`);
-  const source = readFileSync(worktreeReview, "utf8");
+  const source = sanitizeLocalPaths(readFileSync(worktreeReview, "utf8"), [
+    worktree,
+    ctx.root,
+    tmpdir(),
+  ]);
   const meta = validateReviewFile(source, {
     task: taskId,
     round,
@@ -1066,7 +1161,14 @@ async function handleMerging(ctx: LoopContext): Promise<number | null> {
     throw new Error(`merge verify failed: ${mergeVerify.reasons.join("; ")}`);
   }
   event(ctx, "verify_passed", { attempt: ctx.run.attempt, merge: true, command: mergeVerifyCommand });
-  await commitAll(worktree, `task ${taskId}: merge evidence`);
+  const mergeTaskDir = ctx.store.worktreeTaskDir(worktree, ctx.run.sprint, taskId);
+  sanitizeArtifacts(mergeTaskDir, [worktree, ctx.root, tmpdir()]);
+  await stageAll(worktree);
+  const mergePublicViolations = await checkStagedPublicRules(worktree);
+  if (mergePublicViolations.length > 0) {
+    throw new Error(`public check failed before merge commit: ${mergePublicViolations.join("; ")}`);
+  }
+  await commitStaged(worktree, `task ${taskId}: merge evidence`);
   const headSha = await revParse(worktree, "HEAD");
   if (!headSha) throw new Error("cannot resolve task HEAD after merge verify");
 

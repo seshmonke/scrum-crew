@@ -164,13 +164,29 @@ export async function deleteBranch(cwd: string, branch: string): Promise<void> {
   await git(cwd, ["branch", "-D", branch]);
 }
 
-export async function commitAll(cwd: string, message: string): Promise<string | null> {
+export async function stageAll(cwd: string): Promise<void> {
   await git(cwd, ["add", "-A"]);
+}
+
+export async function stagedNames(cwd: string): Promise<string[]> {
+  const result = await git(cwd, ["diff", "--cached", "--name-only", "-z"]);
+  return result.stdout
+    .split("\0")
+    .map((entry) => normalizeRelative(entry))
+    .filter(Boolean);
+}
+
+export async function commitStaged(cwd: string, message: string): Promise<string | null> {
   const staged = await git(cwd, ["diff", "--cached", "--quiet"], true);
   if (staged.exitCode === 0) return null;
   await git(cwd, [...IDENTITY, "commit", "-m", message]);
   const head = await git(cwd, ["rev-parse", "HEAD"]);
   return head.stdout.trim();
+}
+
+export async function commitAll(cwd: string, message: string): Promise<string | null> {
+  await stageAll(cwd);
+  return commitStaged(cwd, message);
 }
 
 export async function committedChangesExist(cwd: string, base: string, head = "HEAD"): Promise<boolean> {

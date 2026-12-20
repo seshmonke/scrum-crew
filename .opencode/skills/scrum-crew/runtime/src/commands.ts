@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { defaultConfig, loadConfig, validateConfig, CONFIG_RELATIVE_PATH } from "./config.ts";
 import { EXIT } from "./loop.ts";
@@ -16,6 +17,7 @@ import {
 } from "./git.ts";
 import type { BoardTask, LoopConfig, RunState } from "./types.ts";
 import { parseBrief } from "./schemas.ts";
+import { sanitizeLocalPaths } from "./public-rules.ts";
 import {
   atomicWriteFileSync,
   atomicWriteJsonSync,
@@ -197,7 +199,7 @@ export async function validateProject(rootInput: string, forRun = false): Promis
             if (permissionEffect(rules, "edit", ".scrum/state.json") !== "deny") {
               errors.push(`agent ${agent}: edit .scrum/state.json must resolve to deny`);
             }
-            if (permissionEffect(rules, "external_directory", "/tmp/external/*") !== "deny") {
+            if (permissionEffect(rules, "external_directory", "/outside-workspace/*") !== "deny") {
               errors.push(`agent ${agent}: external_directory must resolve to deny`);
             }
             if (permissionEffect(rules, "question", "*") !== "deny") {
@@ -575,13 +577,14 @@ export async function commandAnswer(cwd: string, questionId: string, text: strin
     console.error(`crew-loop answer: question file not found: ${toPosix(file)}`);
     return EXIT.VALIDATION;
   }
+  const safeText = sanitizeLocalPaths(text, [root, tmpdir()]);
   const current = readFileSync(file, "utf8");
   const marker = "<!-- crew-loop:answer -->";
   const updated = current.includes(marker)
-    ? current.replace(marker, `${marker}\n\n${text}\n`)
-    : `${current}\n\n## Ответ\n\n${text}\n`;
+    ? current.replace(marker, `${marker}\n\n${safeText}\n`)
+    : `${current}\n\n## Ответ\n\n${safeText}\n`;
   atomicWriteFileSync(file, updated);
-  run.pendingAnswer = { id: questionId, answered: true, answer: text };
+  run.pendingAnswer = { id: questionId, answered: true, answer: safeText };
   run.resumeAfterQuestion = true;
   run.pause = null;
   store.writeRunState(run);
@@ -621,15 +624,16 @@ export async function commandApprove(cwd: string, taskId: string, reason?: strin
     console.error(`crew-loop approve: ${errorMessage(error)}`);
     return EXIT.VALIDATION;
   }
+  const safeReason = reason === undefined ? null : sanitizeLocalPaths(reason, [root, tmpdir()]);
   const approval = {
     task: taskId,
     gates,
     approvedAt: nowIso(),
     approvedBy: process.env.USER ?? process.env.USERNAME ?? "local-user",
-    reason: reason ?? null,
+    reason: safeReason,
   };
   atomicWriteJsonSync(store.approvalPath(taskId), approval);
-  store.appendEvent({ run: state.active_run ?? store.latestRunId(), task: taskId, type: "human_gate_approved", data: { gates, reason: reason ?? null } });
+  store.appendEvent({ run: state.active_run ?? store.latestRunId(), task: taskId, type: "human_gate_approved", data: { gates, reason: safeReason } });
   const id = state.active_run ?? store.latestRunId();
   if (id) {
     let run: RunState | null = null;
