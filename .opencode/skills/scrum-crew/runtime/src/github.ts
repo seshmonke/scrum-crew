@@ -112,19 +112,7 @@ export class GitHubClient {
   }
 
   async checks(number: number): Promise<CheckSummary> {
-    let result: CommandResult;
-    try {
-      result = await this.gh(["pr", "checks", String(number), "--json", "bucket,state,name"], true, 30_000);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      return {
-        ok: false,
-        pending: true,
-        failed: false,
-        buckets: {},
-        detail: `transient error: ${message}`,
-      };
-    }
+    const result = await this.gh(["pr", "checks", String(number), "--json", "bucket,state,name"], true, 30_000);
     const buckets: Record<string, string> = {};
     let parsed: { bucket?: string; state?: string; name?: string }[] | null = null;
     try {
