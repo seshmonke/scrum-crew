@@ -61,8 +61,17 @@ function codeSpanFields(text: string): string[] {
 }
 
 function briefAc(source: string): string {
-  const match = /^##[^\n]*\bAC\b[^\n]*$([\s\S]*?)(?=^##\s|$)/m.exec(source);
-  return match?.[1] ?? "";
+  const lines = source.split(/\r?\n/);
+  const start = lines.findIndex((line) => /^##\s/.test(line) && /\bAC\b/i.test(line));
+  if (start < 0) return "";
+  let end = lines.length;
+  for (let index = start + 1; index < lines.length; index += 1) {
+    if (/^##\s/.test(lines[index] ?? "")) {
+      end = index;
+      break;
+    }
+  }
+  return lines.slice(start + 1, end).join("\n");
 }
 
 function schemaCorpus(root: string): string {
