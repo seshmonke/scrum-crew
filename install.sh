@@ -4,12 +4,23 @@ set -euo pipefail
 TARGET=""
 WITH_SCAFFOLD=0
 POSITIONAL=0
+END_OPTIONS=0
 
 usage() {
   echo "Usage: install.sh [target] [--with-scaffold]"
 }
 
 for arg in "$@"; do
+  if [ "$END_OPTIONS" -eq 1 ]; then
+    if [ "$POSITIONAL" -gt 0 ]; then
+      echo "install.sh: unexpected argument: $arg" >&2
+      usage >&2
+      exit 2
+    fi
+    TARGET="$arg"
+    POSITIONAL=1
+    continue
+  fi
   case "$arg" in
     --with-scaffold) WITH_SCAFFOLD=1 ;;
     -h|--help)
@@ -17,6 +28,7 @@ for arg in "$@"; do
       exit 0
       ;;
     --)
+      END_OPTIONS=1
       ;;
     -*)
       echo "install.sh: unknown option: $arg" >&2
@@ -49,8 +61,8 @@ TARGET="${TARGET:-.}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SOURCE="$ROOT/.opencode"
 
-mkdir -p "$TARGET"
-TARGET="$(cd "$TARGET" && pwd)"
+mkdir -p -- "$TARGET"
+TARGET="$(cd -- "$TARGET" && pwd)"
 DESTINATION="$TARGET/.opencode"
 
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/scrum-crew-stage.XXXXXX")"
@@ -114,6 +126,14 @@ if [ -s "$OLD_MANIFEST" ]; then
     fi
   done < "$OLD_MANIFEST"
 fi
+
+for stale_item in legacy runtime/test runtime/examples runtime/node_modules; do
+  stale_path="$DESTINATION/skills/scrum-crew/$stale_item"
+  if [ -e "$stale_path" ]; then
+    rm -rf "$stale_path"
+    echo "removed stale: .opencode/skills/scrum-crew/$stale_item"
+  fi
+done
 
 echo "Installed skill: $DESTINATION/skills/scrum-crew"
 echo "Installed agents: $DESTINATION/agents"

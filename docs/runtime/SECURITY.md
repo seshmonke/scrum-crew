@@ -57,8 +57,11 @@ OpenCode предупреждает, что shell выполняется с пр
 Реальные барьеры:
 
 - worker работает в отдельном git worktree;
-- все дочерние процессы, включая OpenCode, verify, RED-пробу, setup и
-  OpenSpec, не получают GitHub-токенов и git credential переменных;
+- агентно-управляемые дочерние процессы (OpenCode, verify, RED-проба,
+  setup, OpenSpec и probe-вызовы validate/init) не получают GitHub-токенов и
+  git credential переменных; служебные вызовы `git`/`gh` рантайма для
+  push/PR сохраняют credential-окружение владельца и не наследуются
+  worker/reviewer;
 - рантайм проверяет diff после worker: `owns:`, защищённые пути, размер,
   артефакты, RED-проба, verify;
 - изменения worker коммитятся в task-ветку только после проверки, а merge
@@ -70,8 +73,8 @@ OpenCode предупреждает, что shell выполняется с пр
 
 ## Least privilege для агентов
 
-Перед запуском OpenCode, verify, RED-пробы, setup и OpenSpec рантайм
-удаляет из окружения дочернего процесса:
+Перед запуском OpenCode, verify, RED-пробы, setup, OpenSpec и probe-вызовов
+`validate`/`init` рантайм удаляет из окружения дочернего процесса:
 
 - `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`,
   `GITHUB_ENTERPRISE_TOKEN`;

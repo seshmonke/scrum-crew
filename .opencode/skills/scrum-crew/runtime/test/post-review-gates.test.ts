@@ -54,14 +54,8 @@ test("changes added by reviewer after APPROVE are rejected before merge", () => 
   assert.equal(existsSync(join(project, "outside/evil.txt")), false);
 });
 
-test("changes by reviewer inside owned paths still recheck the size gate", () => {
+test("changes by reviewer inside owned paths are rejected before merge", () => {
   const project = copyFixture((dir) => {
-    editFile(dir, ".scrum/loop.json", (content) => {
-      const config = JSON.parse(content) as { gates?: { maxPrAdditions: number } };
-      config.gates ??= { maxPrAdditions: 10 };
-      config.gates.maxPrAdditions = 10;
-      return `${JSON.stringify(config, null, 2)}\n`;
-    });
     const scenario = readScenario(dir);
     scenario.steps["worker:1"] = ANSWER_WORKER;
     scenario.steps["reviewer:1"] = {
@@ -81,7 +75,41 @@ test("changes by reviewer inside owned paths still recheck the size gate", () =>
   const board = readJson<{ tasks: { status: string }[] }>(project, ".scrum/board.json");
   assert.notEqual(board.tasks[0]?.status, "done");
   assert.equal(existsSync(join(project, "src/large.js")), false);
-  assert.match(readFileSync(join(project, ".scrum/events.jsonl"), "utf8"), /unexpected worktree changes|PR additions|size|exceed/i);
+  assert.match(readFileSync(join(project, ".scrum/events.jsonl"), "utf8"), /unexpected worktree changes after review/);
+});
+
+test("final size gate catches owned changes created during merge verify", () => {
+  const project = copyFixture((dir) => {
+    editFile(dir, ".scrum/loop.json", (content) => {
+      const config = JSON.parse(content) as { gates?: { maxPrAdditions: number } };
+      config.gates ??= { maxPrAdditions: 20 };
+      config.gates.maxPrAdditions = 20;
+      return `${JSON.stringify(config, null, 2)}\n`;
+    });
+    editFile(dir, "verify.mjs", (content) =>
+      content
+        .replace('import { readFileSync } from "node:fs";', 'import { existsSync, readFileSync, writeFileSync } from "node:fs";')
+        .concat(
+          '\nif (existsSync(".scrum/sprints/01/tasks/01.1/evidence/merge-marker.txt")) {\n  writeFileSync("src/large.js", Array.from({ length: 30 }, (_, i) => `export const value${i} = ${i};`).join("\\n") + "\\n");\n}\n',
+        ),
+    );
+    const scenario = readScenario(dir);
+    scenario.steps["worker:1"] = ANSWER_WORKER;
+    scenario.steps["reviewer:1"] = {
+      ...APPROVE_REVIEW,
+      writes: [
+        ...APPROVE_REVIEW.writes,
+        { path: "{{taskDir}}/evidence/merge-marker.txt", content: "marker\n" },
+      ],
+    };
+    writeScenario(dir, scenario);
+  });
+  const result = runCli(project, ["run", "--sprint", "1"]);
+  assert.notEqual(result.status, 0, result.stderr + result.stdout);
+  const board = readJson<{ tasks: { status: string }[] }>(project, ".scrum/board.json");
+  assert.notEqual(board.tasks[0]?.status, "done");
+  assert.equal(existsSync(join(project, "src/large.js")), false);
+  assert.match(readFileSync(join(project, ".scrum/events.jsonl"), "utf8"), /final tree size gate failed|PR additions/);
 });
 
 test("worker tampering with brief.md is rejected and the durable brief stays intact", () => {

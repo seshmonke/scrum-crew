@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copyFixture, editFile, runCli } from "./helpers/fixture.ts";
 
@@ -95,4 +96,48 @@ test("openspec validation does not receive GitHub or SSH credentials from the ru
   });
   const result = runCli(project, ["run", "--sprint", "1"], SECRET_ENV);
   assert.equal(result.status, 0, result.stderr + result.stdout);
+});
+
+test("validate openspec probe does not receive GitHub or SSH credentials", () => {
+  const project = copyFixture((dir) => {
+    const binary = join(dir, "openspec-validate-check.mjs");
+    writeFileSync(
+      binary,
+      [
+        "#!/usr/bin/env node",
+        "const leaked = ['GITHUB_TOKEN', 'GH_TOKEN', 'SSH_AUTH_SOCK'].filter((key) => Boolean(process.env[key]));",
+        "if (leaked.length > 0) { console.error('validate probe leaked: ' + leaked.join(',')); process.exit(1); }",
+        "if (process.argv.includes('--version')) console.log('2.2.0');",
+        "",
+      ].join("\n"),
+    );
+    chmodSync(binary, 0o755);
+    editFile(dir, ".scrum/loop.json", (content) => {
+      const config = JSON.parse(content) as { openspec: { enabled: boolean; binary?: string } };
+      config.openspec.enabled = true;
+      config.openspec.binary = binary;
+      return `${JSON.stringify(config, null, 2)}\n`;
+    });
+  });
+  const result = runCli(project, ["validate"], SECRET_ENV);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+});
+
+test("init binary probes do not receive GitHub or SSH credentials", () => {
+  const binDir = mkdtempSync(join(tmpdir(), "crew-loop-bin-probe-"));
+  const probe = [
+    "#!/bin/sh",
+    'if [ -n "${GITHUB_TOKEN}${GH_TOKEN}${SSH_AUTH_SOCK}" ]; then echo leaked >&2; exit 1; fi',
+    "echo 1.0.0",
+    "",
+  ].join("\n");
+  for (const name of ["opencode", "openspec", "gh"]) {
+    writeFileSync(join(binDir, name), probe);
+    chmodSync(join(binDir, name), 0o755);
+  }
+  const project = copyFixture();
+  const result = runCli(project, ["init", "--force"], { ...SECRET_ENV, PATH: `${binDir}:${process.env.PATH ?? ""}` });
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.match(result.stdout, /opencode: available/);
+  assert.match(result.stdout, /openspec: available/);
 });

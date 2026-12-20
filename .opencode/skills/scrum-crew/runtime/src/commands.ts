@@ -6,7 +6,7 @@ import { defaultConfig, loadConfig, sizePolicyMatchesFiles, validateConfig, CONF
 import { EXIT } from "./loop.ts";
 import { Store } from "./store.ts";
 import { GitHubClient } from "./github.ts";
-import { runProcess } from "./process.ts";
+import { runProcess, sanitizedEnv } from "./process.ts";
 import {
   ensureGitExclude,
   isGitRepository,
@@ -177,8 +177,10 @@ export async function validateProject(rootInput: string, forRun = false): Promis
     errors.push(errorMessage(error));
     return { ...result, ok: false };
   }
-  errors.push(...validateConfig(config, { requireVerify: true }));
-  if (!sizePolicyMatchesFiles(root, config)) {
+  const configErrors = validateConfig(config, { requireVerify: true });
+  errors.push(...configErrors);
+  const configValid = configErrors.length === 0;
+  if (configValid && !sizePolicyMatchesFiles(root, config)) {
     errors.push("gates.sizePolicy.include matches no files in the repository; size gate would be disabled");
   }
   errors.push(...store.validateControlFiles());
@@ -206,6 +208,7 @@ export async function validateProject(rootInput: string, forRun = false): Promis
           errors.push(`task ${task.id}: brief mismatch`);
           continue;
         }
+        if (!configValid) continue;
         const preflight = preflightTask(root, task, meta, source, config);
         errors.push(...preflight.errors);
         warnings.push(...preflight.warnings);
@@ -261,16 +264,34 @@ export async function validateProject(rootInput: string, forRun = false): Promis
   }
   if (config.agent.adapter === "opencode") {
     const opencode = config.agent.opencode;
-    const version = await runProcess({ command: opencode.binary, args: ["--version"], cwd: root, timeoutMs: 15_000 });
+    const version = await runProcess({
+      command: opencode.binary,
+      args: ["--version"],
+      cwd: root,
+      env: sanitizedEnv(),
+      timeoutMs: 15_000,
+    });
     if (version.exitCode !== 0) {
       errors.push(`opencode binary is not runnable: ${opencode.binary}`);
     } else {
-      const help = await runProcess({ command: opencode.binary, args: ["run", "--help"], cwd: root, timeoutMs: 15_000 });
+      const help = await runProcess({
+        command: opencode.binary,
+        args: ["run", "--help"],
+        cwd: root,
+        env: sanitizedEnv(),
+        timeoutMs: 15_000,
+      });
       const helpText = `${help.stdout}\n${help.stderr}`;
       for (const flag of OPENCODE_REQUIRED_RUN_FLAGS) {
         if (!helpText.includes(flag)) errors.push(`opencode run does not support ${flag}`);
       }
-      const debug = await runProcess({ command: opencode.binary, args: ["debug", "agents"], cwd: root, timeoutMs: 30_000 });
+      const debug = await runProcess({
+        command: opencode.binary,
+        args: ["debug", "agents"],
+        cwd: root,
+        env: sanitizedEnv(),
+        timeoutMs: 30_000,
+      });
       if (debug.exitCode !== 0) {
         errors.push("opencode debug agents failed");
       } else {
@@ -346,7 +367,13 @@ export async function validateProject(rootInput: string, forRun = false): Promis
   const openspecNeeded = config.openspec.enabled === true ||
     (config.openspec.enabled === "auto" && existsSync(join(root, "openspec")));
   if (openspecNeeded) {
-    const version = await runProcess({ command: config.openspec.binary, args: ["--version"], cwd: root, timeoutMs: 15_000 });
+    const version = await runProcess({
+      command: config.openspec.binary,
+      args: ["--version"],
+      cwd: root,
+      env: sanitizedEnv(),
+      timeoutMs: 15_000,
+    });
     if (version.exitCode !== 0) {
       errors.push(`openspec binary is not runnable: ${config.openspec.binary}`);
     } else {
@@ -430,7 +457,7 @@ export async function commandInit(cwd: string, force: boolean): Promise<number> 
     ["gh", ["--version"]],
   ];
   for (const [binary, args] of checks) {
-    const result = await runProcess({ command: binary, args, cwd: root, timeoutMs: 10_000 });
+    const result = await runProcess({ command: binary, args, cwd: root, env: sanitizedEnv(), timeoutMs: 10_000 });
     console.log(`  ${binary}: ${result.exitCode === 0 ? "available" : "not available"}`);
   }
   console.log("  next: edit .scrum/loop.json, then run crew-loop validate");

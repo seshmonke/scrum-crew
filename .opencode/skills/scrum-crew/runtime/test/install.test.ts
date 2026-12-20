@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -81,4 +81,34 @@ test("install.sh rejects Node older than 26", () => {
   const run = runInstall(base, ["app"], { ...process.env, PATH: `${fakeBin}:${process.env.PATH ?? ""}` });
   assert.notEqual(run.status, 0, run.stderr + run.stdout);
   assert.match(`${run.stdout}${run.stderr}`, /Node(\.js)? 26/);
+});
+
+test("install.sh removes known legacy payload from a v0.11 tree without manifest", () => {
+  const base = mkdtempSync(join(tmpdir(), "crew-loop-install-"));
+  const target = join(base, "app");
+  const skill = join(target, ".opencode/skills/scrum-crew");
+  mkdirSync(join(skill, "legacy"), { recursive: true });
+  mkdirSync(join(skill, "runtime/test"), { recursive: true });
+  mkdirSync(join(skill, "runtime/examples"), { recursive: true });
+  mkdirSync(join(skill, "runtime/node_modules"), { recursive: true });
+  writeFileSync(join(skill, "legacy/old.md"), "old\n");
+  writeFileSync(join(skill, "runtime/test/old.test.ts"), "old\n");
+  writeFileSync(join(skill, "runtime/examples/old.json"), "old\n");
+  writeFileSync(join(skill, "runtime/node_modules/x.js"), "old\n");
+  writeFileSync(join(skill, "custom.md"), "keep\n");
+  mkdirSync(join(target, ".opencode/agents"), { recursive: true });
+  writeFileSync(join(target, ".opencode/agents/scrum-worker.md"), "old agent\n");
+  const result = runInstall(base, ["app"]);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  for (const omitted of ["legacy", "runtime/test", "runtime/examples", "runtime/node_modules"]) {
+    assert.equal(existsSync(join(skill, omitted)), false, `${omitted} must be pruned on upgrade without manifest`);
+  }
+  assert.equal(readFileSync(join(skill, "custom.md"), "utf8"), "keep\n");
+});
+
+test("install.sh supports -- to pass a target starting with dash", () => {
+  const base = mkdtempSync(join(tmpdir(), "crew-loop-install-"));
+  const result = runInstall(base, ["--", "--app"]);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.equal(existsSync(join(base, "--app/.opencode/skills/scrum-crew/SKILL.md")), true);
 });

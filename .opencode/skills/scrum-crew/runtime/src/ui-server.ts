@@ -7,6 +7,7 @@ import { buildSnapshot } from "./ui-model.ts";
 import { createHistoryReader, isSafeRunId, type UiHistoryReader } from "./ui-history.ts";
 import { Store } from "./store.ts";
 import { sanitizeLocalPaths } from "./public-rules.ts";
+import { isSafeId } from "./util.ts";
 
 export interface UiServerOptions {
   root: string;
@@ -115,11 +116,17 @@ export function createUiHandler(
       const sprintRaw = url.searchParams.get("sprint") ?? "";
       const taskId = url.searchParams.get("task") ?? "";
       const sprint = Number(sprintRaw);
-      if (!Number.isInteger(sprint) || sprint <= 0 || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(taskId)) {
+      if (!Number.isInteger(sprint) || sprint <= 0 || !isSafeId(taskId)) {
         send(res, 400, { "Content-Type": "text/plain; charset=utf-8" }, "Bad Request\n");
         return;
       }
-      const briefPath = join(new Store(root).taskDir(sprint, taskId), "brief.md");
+      let briefPath: string;
+      try {
+        briefPath = join(new Store(root).taskDir(sprint, taskId), "brief.md");
+      } catch {
+        send(res, 400, { "Content-Type": "text/plain; charset=utf-8" }, "Bad Request\n");
+        return;
+      }
       if (!existsSync(briefPath)) {
         send(res, 404, { "Content-Type": "text/plain; charset=utf-8" }, "Not Found\n");
         return;

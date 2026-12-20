@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, join, relative } from "node:path";
 import type { BoardTask, BriefMeta, LoopConfig } from "./types.ts";
 import { parseBrief } from "./schemas.ts";
-import { matchesAny, normalizeRelative, ownsPath, toPosix } from "./util.ts";
+import { matchesAny, normalizeRelative, ownsPath, safeJoin, toPosix } from "./util.ts";
 
 export interface PreflightResult {
   errors: string[];
@@ -75,7 +75,7 @@ function briefAc(source: string): string {
 
 function schemaCorpus(root: string, config: LoopConfig): string {
   const files = config.gates.preflight.schemaPaths.flatMap((schemaPath) =>
-    walkFiles(root, join(root, schemaPath)),
+    walkFiles(root, safeJoin(root, schemaPath)),
   ).filter((file) => [".ts", ".tsx", ".js", ".mjs"].includes(extname(file)));
   if (files.length === 0) return "";
   return files
@@ -89,7 +89,7 @@ export function residualPbiRegistered(
   pbiId: string,
   backlogRelativePath = "docs/tasks/backlog.md",
 ): boolean {
-  const backlogPath = join(root, backlogRelativePath);
+  const backlogPath = safeJoin(root, backlogRelativePath);
   if (!existsSync(backlogPath)) return false;
   const lines = readFileSync(backlogPath, "utf8").split(/\r?\n/);
   const idPattern = new RegExp(`(^|[^A-Za-z0-9-])${escapeRegExp(pbiId)}($|[^A-Za-z0-9-])`);
@@ -249,5 +249,3 @@ export function preflightTask(
 
   return { errors, warnings };
 }
-
-

@@ -1,8 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copyFixture, editFile, readJson, runCli, writeJson } from "./helpers/fixture.ts";
+import { defaultConfig } from "../src/config.ts";
+import { preflightTask } from "../src/preflight.ts";
+import { parseBrief } from "../src/schemas.ts";
 
 function writeFile(dir: string, path: string, content: string): void {
   const full = join(dir, path);
@@ -146,4 +150,19 @@ test("preflight uses configured schema paths and backlog path", () => {
   });
   const result = runCli(project, ["validate"]);
   assert.equal(result.status, 0, result.stderr + result.stdout);
+});
+
+test("preflight refuses unsafe configured paths before reading outside the repo", () => {
+  const base = mkdtempSync(join(tmpdir(), "crew-loop-preflight-outside-"));
+  const project = join(base, "project");
+  mkdirSync(join(project, ".scrum"), { recursive: true });
+  const outside = join(base, "outside");
+  mkdirSync(outside, { recursive: true });
+  writeFileSync(join(outside, "model.ts"), "export type Order = { leakedField: string };\n");
+  const config = defaultConfig();
+  config.commands.verify = "true";
+  config.gates.preflight = { schemaPaths: ["../outside"], backlogPath: "../outside/backlog.md" };
+  const brief = `---\ntask: "01.1"\nsprint: 1\nslug: "answer"\ntier: T1\nchange: "No spec change: test"\nowns:\n  - "src/"\nhuman_gates: []\n---\n\n## AC\n\n- AC-1: returns \`leakedField\`.\n`;
+  const task = { id: "01.1", title: "Task", status: "ready", sprint: 1, brief: "sprints/01/tasks/01.1/brief.md" };
+  assert.throws(() => preflightTask(project, task, parseBrief(brief), brief, config), /saferelative|safe relative|escapes|outside/i);
 });

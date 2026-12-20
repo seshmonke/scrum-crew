@@ -339,8 +339,10 @@ export async function handleMerging(ctx: LoopContext): Promise<number | null> {
         event(ctx, "checks_failed", { pr: prNumber, detail: checks.detail, cycles: ctx.run.ciRedCycles });
         ctx.run.lastError = `CI checks failed: ${checks.detail}`;
         if (ctx.run.ciRedCycles >= effectiveLimit(ctx, "ciRedCycles")) {
+          ctx.run.merge = null;
           return handleLimit(ctx, "ci_red");
         }
+        ctx.run.merge = null;
         const extensions = ctx.run.extensions ?? emptyExtensions();
         extensions.attempts += 1;
         extensions.reviewRounds += 1;

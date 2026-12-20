@@ -141,3 +141,18 @@ test("ui server serves planning briefs read-only and rejects invalid paths", asy
     await server.close();
   }
 });
+
+test("ui brief route rejects unsafe ids without crashing the server", async () => {
+  const root = planningProject();
+  const server = await startUiServer({ root, port: 0 });
+  try {
+    for (const taskId of ["a..b", "a".repeat(129)]) {
+      const bad = await fetch(`${server.url}api/brief?sprint=1&task=${encodeURIComponent(taskId)}`);
+      assert.equal(bad.status, 400);
+    }
+    const alive = await fetch(`${server.url}api/snapshot`);
+    assert.equal(alive.status, 200);
+  } finally {
+    await server.close();
+  }
+});
