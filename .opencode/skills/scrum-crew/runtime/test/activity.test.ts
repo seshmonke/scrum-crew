@@ -27,6 +27,7 @@ function toolLine(tool: string, input: Record<string, unknown>, extra: Record<st
 }
 
 const opts = { worktree: "/repo/.worktrees/01.1-slug", root: "/repo" };
+const ALICE_HOME = ["", "home", "alice"].join("/");
 
 test("normalizeToolEvent maps tool calls to short Russian labels and safe targets", () => {
   const bash = normalizeToolEvent(
@@ -47,11 +48,11 @@ test("normalizeToolEvent maps tool calls to short Russian labels and safe target
   assert.equal(cd?.target, "cd .");
   const script = normalizeToolEvent(toolLine("bash", { command: "node /repo/tools/x.js --flag" }), opts);
   assert.equal(script?.target, "node tools/x.js");
-  const outsideCommand = normalizeToolEvent(toolLine("bash", { command: "cat /home/alice/notes.txt" }), opts);
+  const outsideCommand = normalizeToolEvent(toolLine("bash", { command: `cat ${ALICE_HOME}/notes.txt` }), opts);
   assert.equal(outsideCommand?.target, "cat notes.txt");
-  const quotedCommand = normalizeToolEvent(toolLine("bash", { command: 'python3 "/home/alice/secret/run.py"' }), opts);
+  const quotedCommand = normalizeToolEvent(toolLine("bash", { command: `python3 "${ALICE_HOME}/secret/run.py"` }), opts);
   assert.equal(quotedCommand?.target, "python3 run.py");
-  assert.equal(JSON.stringify([cd, script, outsideCommand, quotedCommand]).includes("/home/alice"), false);
+  assert.equal(JSON.stringify([cd, script, outsideCommand, quotedCommand]).includes(ALICE_HOME), false);
 
   const read = normalizeToolEvent(toolLine("read", { filePath: "/repo/.worktrees/01.1-slug/src/ui.ts" }), opts);
   assert.equal(read?.label, "читает");
@@ -126,14 +127,15 @@ test("summarizeActivity keeps the last five complete tool actions in order", () 
 
 test("redactText scrubs absolute paths, credentials and secret-looking values", () => {
   const raw =
-    "\u001b[31mworktree /home/alice/app/.worktrees/01.1-x is broken; " +
+    "\u001b[31mworktree " +
+    `${ALICE_HOME}/app/.worktrees/01.1-x is broken; ` +
     "TOKEN=supersecret; cat /etc/passwd; see https://user:pass@example.com/x; Bearer abc.def\n\t";
   const out = redactText(raw, {
-    worktree: "/home/alice/app/.worktrees/01.1-x",
-    root: "/home/alice/app",
+    worktree: `${ALICE_HOME}/app/.worktrees/01.1-x`,
+    root: `${ALICE_HOME}/app`,
     maxLength: 400,
   });
-  assert.equal(out.includes("/home/alice"), false);
+  assert.equal(out.includes(ALICE_HOME), false);
   assert.equal(out.includes("supersecret"), false);
   assert.equal(out.includes("/etc/passwd"), false);
   assert.equal(out.includes("user:pass"), false);

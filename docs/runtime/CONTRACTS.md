@@ -25,6 +25,7 @@
 | `.scrum/sprints/NN/tasks/<id>/question.md` | worker | сигнал вопроса; рантайм переносит в `questions/` |
 | `.scrum/questions/NN.md` | рантайм (по сигналу worker) | при вопросе |
 | `.scrum/approvals/<task>.json` | `crew-loop approve` | human gate |
+| `.scrum/upgrade-golden.json` | проект/владелец | golden-ожидания проектных блоков для `check-upgrade` |
 | `/tmp` | никто как источник истины | запрещено |
 
 ## `.scrum/loop.json`
@@ -97,7 +98,8 @@
   `.scrum/`.
 - Порядок массива `tasks` задаёт приоритет выбора.
 - `depends_on` — задачи, которые должны быть `done`.
-- Рантайм меняет `status`, `owner`, `branch`, `pr`, `reason`, `updated_at`.
+- Рантайм меняет `status`, `owner` (шляпа роли из brief), `branch`, `pr`,
+  `reason`, `question` (ссылка на `.scrum/questions/NN.md`), `updated_at`.
 - Статусы: `ready`, `claimed`, `in_progress`, `changes_requested`, `in_review`,
   `approved`, `merging`, `merged`, `done`, `deferred`, `blocked`.
 

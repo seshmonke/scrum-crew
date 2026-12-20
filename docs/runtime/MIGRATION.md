@@ -1,4 +1,48 @@
-# Переход на crew-loop и v0.8.0
+# Миграции crew-loop
+
+## v0.10.0 → v0.11.0
+
+Изменения `v0.11.0` обратно совместимы для данных проекта; установка —
+стандартным `install.sh`/`install.cmd` без `--with-scaffold` между
+спринтами.
+
+1. **Проектные кастомизации.** Если `.opencode/agents/*` или файлы
+   `.opencode/skills/scrum-crew/**` правились под проект, до установки
+   сохраните backup и golden-файл `.scrum/upgrade-golden.json`. После
+   установки сравните весь `.opencode` с backup, верните проектные блоки
+   (T2-гейты, лимит размера PR, runtime-патчи) и выполните
+   `crew-loop check-upgrade`; красная проверка блокирует коммит обновления.
+   Процедура — `references/upgrade.md` §5–5.1.
+2. **Размер PR.** В `.scrum/loop.json` ключ `gates.sizeExemptPaths` заменён
+   на `gates.sizePolicy: { include, exclude }`. Старый ключ принимается при
+   загрузке и превращается в `sizePolicy.exclude` с дефолтным include;
+   обновите конфиг явно, чтобы политика была видна в проекте. `openspec/**`,
+   `docs/**`, `.scrum/**`, generated drizzle snapshots и lockfiles в лимит
+   не входят.
+3. **Brief.** Все `ready`-задачи (включая уже запланированные до
+   обновления) обязаны иметь `role` (slug из `references/roles.md`);
+   `skills` необязателен. Done/deferred/архивные задачи без `role` не ломают
+   `validate`; `board.owner` новой задачи — шляпа роли, агент остаётся
+   `scrum-worker`. Перед первым `crew-loop validate` после обновления
+   добавьте `role` в brief'ы готовых задач.
+4. **Вопросы.** Канонический артефакт — `.scrum/questions/NN.md`; worker
+   пишет временный `question.md` только как сигнал. Рантайм удаляет его,
+   сохраняет ссылку в `board.json` (`question`) и событии `question_asked`.
+5. **Pause/resume.** `maxTaskMinutes` считает активное время; ручной
+   `resume`/`answer` открывает новое окно и явно выдаёт дополнительный цикл
+   (`run_resumed`, `limit_extended`). Старые `run.json` без
+   `taskActiveMs`/`extensions` читаются с нулевыми значениями. Новые причины
+   паузы: `ci_pending`; красный CI — только `ci_red`.
+6. **Новые команды.** `crew-loop close --sprint N --dry-run` (валидатор
+   закрытия и канонический trace), `crew-loop check-upgrade` (golden-блоки),
+   read-only `GET /api/brief` для planning без run.
+7. **Проектные проверки.** `scripts/check-public.mjs` скилла и модуль
+   `runtime/src/public-rules.ts` можно использовать в проектном
+   `check:public` и CI; runtime-тесты и typecheck добавлены в
+   `.github/workflows/ci.yml` репозитория скилла. Проектные workflow, backlog
+   и локальные golden-ожидания обновляются на стороне проекта.
+
+## Переход на crew-loop и v0.8.0
 
 Начиная с `v0.8.0` `crew-loop` — единственный контрольный цикл сборки.
 Ручной LLM-оркестратор переведён в архив и не поддерживается. Init,

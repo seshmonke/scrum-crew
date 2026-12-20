@@ -1,5 +1,78 @@
 # Changelog
 
+## v0.11.0 — 2026-12-20
+
+### Added
+
+- **Публичные правила и санитизация рантайма:** единый модуль
+  `runtime/src/public-rules.ts` (private key, GitHub/AWS/Slack/Google/LLM
+  ключи, JWT, database URL с паролем, абсолютные пути, телефоны, email,
+  allowlist `example.com`/`example.org`/`users.noreply.github.com`) и
+  skill-скрипт `scripts/check-public.mjs` для проектов. Рантайм санитизирует
+  вывод verify/RED-пробы, report/handoff/question/evidence, review-артефакты,
+  события и approvals; перед commit проверяет staged-файлы, а нарушение в
+  worker-файлах переводит задачу в `FIXING` с понятной причиной.
+- **Роль в brief и контракт вопроса:** `role` (slug карточки из
+  `references/roles.md`, обязателен для новых `ready`-задач; старые
+  done/архивные brief'ы совместимы) и `skills`; карточка роли печатается в
+  prompt worker'а, шляпа пишется в `board.owner`. Канонический вопрос —
+  `.scrum/questions/NN.md`; временный `question.md` в task-папке — только
+  сигнал, ссылка сохраняется в `board.json` и событиях.
+- **Preflight планирования:** `validate` и `run --dry-run` ловят пересечение
+  `owns:` с `protectedPaths`, поля AC/delta-спеки без shared/API-схемы
+  (если нет явного `Residual PBI: PBI-...` с owner/сроком в
+  `docs/tasks/backlog.md`), потребителей shared-контракта вне `owns:` и
+  жёсткие даты в time-dependent тестах.
+- **Закрытие спринта:** `crew-loop close --sprint N --dry-run` проверяет
+  done-задачи, соответствие `task_done` событиям board, durable-артефакты,
+  живой residual PBI для `[ ]` в `tasks.md`, ссылки и trace-таблицу;
+  печатает канонический trace без изменения файлов.
+- **Офис без run:** UI показывает planning/READY из `state.json`/
+  `board.json` (задачи по статусам, роли, ссылки на brief через read-only
+  `/api/brief?sprint=N&task=<id>`, следующий шаг).
+- **Golden-проверка upgrade:** `crew-loop check-upgrade` читает
+  `.scrum/upgrade-golden.json` проекта и падает, если проектный блок
+  (T2-гейты, лимит PR, runtime-патч) потерян; `references/upgrade.md`
+  требует diff всего `.opencode` до/после и запуск проверки.
+- **CI и тесты:** `.github/workflows/ci.yml` запускает runtime typecheck,
+  тесты и coverage ядра; добавлены регрессионные тесты на все правила
+  `check:public`, санитизацию, роль, размер PR, GitHub checks, pause/resume,
+  preflight, close, planning UI и upgrade guard.
+
+### Changed
+
+- **Политика размера PR:** один манифест `gates.sizePolicy` include/exclude
+  (`apps/**`, `packages/**`, `scripts/**`, `infra/**`,
+  `apps/api/drizzle/*.sql`; исключены docs, `.scrum/**`, `openspec/**`,
+  generated drizzle snapshots и lockfiles). Старый `gates.sizeExemptPaths`
+  мигрируется при загрузке конфига; документация и contract-тест сверяют
+  дефолт, `examples/loop.json` и `docs/runtime/CONFIG.md`.
+- **GitHub checks:** пустой/transient/unparseable ответ и неизвестный bucket
+  считаются `pending` с ограниченным retry; таймаут pending — пауза
+  `ci_pending`, не `ci_red`. PR создаётся с меткой `reviewed`, метка
+  добавляется до ожидания checks; добавлены тесты аргументов `gh`.
+- **Pause/resume:** `maxTaskMinutes` считает активное время задачи (паузы и
+  ожидание владельца не расходуют окно); ручной `resume`/`answer` открывает
+  новое окно и явно выдаёт дополнительный цикл (`attempts`, `review_rounds`,
+  `ci_red`) с событиями `run_resumed`/`limit_extended`. `attempt` и
+  `reviewRound` монотонны, старые review-файлы не перезаписываются.
+
+### Migration
+
+- Установить `v0.11.0` установщиком без `--with-scaffold`; `.scrum/`,
+  `openspec/`, `docs/` и код проекта не перезаписываются.
+- В проекте с кастомизациями `.opencode`: сделать backup, после установки
+  сравнить весь `.opencode` и восстановить проектные блоки; golden-файл
+  `.scrum/upgrade-golden.json` и `crew-loop check-upgrade` — см.
+  `references/upgrade.md` §5.1.
+- Для новых `ready`-задач добавить `role` в brief (старые done/архивные
+  brief'ы без `role` продолжают читаться).
+- В `.scrum/loop.json` заменить `gates.sizeExemptPaths` на
+  `gates.sizePolicy` (старый ключ поддерживается как миграция при загрузке).
+- Проектные `scripts/check-public-repo.mjs` и CI-workflow могут
+  импортировать/вызывать `.opencode/skills/scrum-crew/scripts/check-public.mjs`
+  или `runtime/src/public-rules.ts`; подробности — `docs/runtime/MIGRATION.md`.
+
 ## v0.10.0 — 2026-12-19
 
 ### Added

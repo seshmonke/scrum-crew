@@ -109,7 +109,7 @@ test("artifact gate requires non-empty report, handoff and evidence", () => {
 test("verify evidence text records command, exit and result", () => {
   const text = verifyEvidenceText({
     command: "node verify.mjs",
-    cwd: "/tmp/project",
+    cwd: "/project",
     head: "abc",
     exitCode: 0,
     timedOut: false,
@@ -121,7 +121,7 @@ test("verify evidence text records command, exit and result", () => {
   assert.match(text, /result: PASS/);
   const failed = verifyEvidenceText({
     command: "false",
-    cwd: "/tmp/project",
+    cwd: "/project",
     head: null,
     exitCode: 1,
     timedOut: false,
