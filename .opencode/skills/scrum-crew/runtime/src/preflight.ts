@@ -90,9 +90,18 @@ function residualChecked(root: string, pbiId: string): boolean {
   const backlogPath = join(root, "docs/tasks/backlog.md");
   if (!existsSync(backlogPath)) return false;
   const lines = readFileSync(backlogPath, "utf8").split(/\r?\n/);
-  const index = lines.findIndex((line) => line.includes(pbiId));
+  const idPattern = new RegExp(`(^|[^A-Za-z0-9-])${escapeRegExp(pbiId)}($|[^A-Za-z0-9-])`);
+  const index = lines.findIndex((line) => idPattern.test(line));
   if (index < 0) return false;
-  const block = lines.slice(index, index + 20).join("\n");
+  let end = lines.length;
+  for (let cursor = index + 1; cursor < lines.length; cursor += 1) {
+    const line = lines[cursor] ?? "";
+    if (/^-\s*\[/.test(line) || /^##\s/.test(line)) {
+      end = cursor;
+      break;
+    }
+  }
+  const block = lines.slice(index, Math.min(end, index + 30)).join("\n");
   return /Owner:/i.test(block) && (/(?:срок|due)\s*:/i.test(block) || /\b\d{2}\.\d{2}\.\d{4}\b/.test(block));
 }
 
