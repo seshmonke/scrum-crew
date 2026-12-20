@@ -95,3 +95,55 @@ test("preflight warns about hard-coded dates in time-dependent tests of owned zo
   assert.match(result.stdout, /tests\/clock\.test\.mjs:1/);
   assert.match(readFileSync(join(project, ".scrum/board.json"), "utf8"), /01\.1/);
 });
+
+test("validate rejects a size policy that matches no repository files", () => {
+  const project = copyFixture((dir) => {
+    editFile(dir, ".scrum/loop.json", (content) => {
+      const config = JSON.parse(content) as { gates: { sizePolicy: { include: string[]; exclude: string[] } } };
+      config.gates = config.gates ?? ({} as never);
+      config.gates.sizePolicy = { include: ["does-not-exist/**"], exclude: ["docs/**"] };
+      return `${JSON.stringify(config, null, 2)}\n`;
+    });
+  });
+  const result = runCli(project, ["validate"]);
+  assert.equal(result.status, 3, result.stderr + result.stdout);
+  assert.match(result.stderr, /sizePolicy|matches no files/i);
+});
+
+test("preflight contract check works in a generic src/ project", () => {
+  const project = copyFixture((dir) => {
+    editFile(dir, ".scrum/sprints/01/tasks/01.1/brief.md", (content) =>
+      content.replace("## Output format", "- AC-3: returns `missingFromSrc`.\n\n## Output format"),
+    );
+    writeFile(dir, "src/contracts/order.ts", "export type Order = { orderId: string };\n");
+  });
+  const result = runCli(project, ["validate"]);
+  assert.equal(result.status, 3, result.stderr + result.stdout);
+  assert.match(result.stderr, /missingFromSrc/);
+  assert.match(result.stderr, /not found in shared\/API schemas/);
+});
+
+test("preflight uses configured schema paths and backlog path", () => {
+  const project = copyFixture((dir) => {
+    editFile(dir, ".scrum/loop.json", (content) => {
+      const config = JSON.parse(content) as Record<string, any>;
+      config.gates = config.gates ?? {};
+      config.gates.preflight = {
+        schemaPaths: ["domain/model"],
+        backlogPath: "docs/tasks/ideas.md",
+      };
+      config.gates.sizePolicy = { include: ["**"], exclude: [".scrum/**", "openspec/**", "docs/**", "**/*.md", "**/lock.yaml"] };
+      return `${JSON.stringify(config, null, 2)}\n`;
+    });
+    editFile(dir, ".scrum/sprints/01/tasks/01.1/brief.md", (content) =>
+      content
+        .replace('change: "No spec change: fixture"', 'change: "01-test-change"')
+        .replace("## Output format", "- AC-3: returns `missingFromDomain`.\nResidual PBI: PBI-CUSTOM-1\n\n## Output format"),
+    );
+    writeFile(dir, "domain/model/order.ts", "export type Order = { orderId: string };\n");
+    writeFile(dir, "openspec/changes/01-test-change/specs/cap/spec.md", "# Spec\n");
+    writeFile(dir, "docs/tasks/ideas.md", "# Ideas\n\n- [ ] PBI-CUSTOM-1. Fix.\n  Owner: Backend; срок: 31.12.2026.\n");
+  });
+  const result = runCli(project, ["validate"]);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+});

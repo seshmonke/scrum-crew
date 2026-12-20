@@ -65,15 +65,20 @@ function hasPassingVerifyEvidence(dir: string): boolean {
   return false;
 }
 
-function expectedReviewerNames(root: string): { primary: string; security: string } {
+function expectedReviewerNames(root: string): { primary: string; security: string; backlogPath: string } {
   try {
     const config = loadConfig(root);
     return {
       primary: config.agent.opencode.reviewerAgent,
       security: config.agent.opencode.securityReviewerAgent,
+      backlogPath: config.gates.preflight.backlogPath,
     };
   } catch {
-    return { primary: "scrum-reviewer", security: "scrum-security-reviewer" };
+    return {
+      primary: "scrum-reviewer",
+      security: "scrum-security-reviewer",
+      backlogPath: "docs/tasks/backlog.md",
+    };
   }
 }
 
@@ -106,7 +111,7 @@ function collectChangeTasksFiles(root: string, change: string): string[] {
   return files;
 }
 
-function checkUncheckedResiduals(root: string, change: string, errors: string[]): void {
+function checkUncheckedResiduals(root: string, change: string, backlogPath: string, errors: string[]): void {
   for (const file of collectChangeTasksFiles(root, change)) {
     const rel = toPosix(relative(root, file));
     const lines = readFileSync(file, "utf8").split(/\r?\n/);
@@ -127,9 +132,9 @@ function checkUncheckedResiduals(root: string, change: string, errors: string[])
         continue;
       }
       for (const pbiId of pbiIds) {
-        if (!residualPbiRegistered(root, pbiId)) {
+        if (!residualPbiRegistered(root, pbiId, backlogPath)) {
           errors.push(
-            `${rel}:${index + 1}: residual ${pbiId} is not registered in docs/tasks/backlog.md with owner and due date`,
+            `${rel}:${index + 1}: residual ${pbiId} is not registered in ${backlogPath} with owner and due date`,
           );
         }
       }
@@ -354,7 +359,7 @@ export function validateClose(
   for (const meta of briefs.values()) {
     if (meta && !meta.change.startsWith("No spec change:")) changes.add(meta.change);
   }
-  for (const change of changes) checkUncheckedResiduals(root, change, errors);
+  for (const change of changes) checkUncheckedResiduals(root, change, reviewerNames.backlogPath, errors);
 
   const sprintFile = store.sprintFile(sprint);
   if (!existsSync(sprintFile)) errors.push(`sprint file missing: .scrum/sprints/${pad}/sprint.md`);

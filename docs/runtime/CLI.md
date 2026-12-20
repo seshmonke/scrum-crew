@@ -55,10 +55,13 @@ crew-loop validate
 - наличие `.opencode/skills/scrum-crew/SKILL.md` и файлов агентов;
 - `commands.verify` и корректность остальных ключей `loop.json`;
 - preflight `ready`-задач: `role` в brief, пересечение `owns:` с
-  `protectedPaths` (ошибка), поля AC/delta-спеки в shared/API-схемах или
-  явный residual PBI в `docs/tasks/backlog.md` (ошибка без residual),
-  потребители shared-контракта вне `owns:` и жёсткие даты в
-  time-dependent тестах (предупреждения); done/архивные задачи не ломаются;
+  `protectedPaths` (ошибка), поля AC/delta-спеки в shared/API-схемах из
+  `gates.preflight.schemaPaths` или явный residual PBI в
+  `gates.preflight.backlogPath` (ошибка без residual), потребители
+  shared-контракта вне `owns:` и жёсткие даты в time-dependent тестах
+  (предупреждения); done/архивные задачи не ломаются;
+- политика `gates.sizePolicy` должна матчить хотя бы один файл репозитория,
+  иначе `validate` падает, а не оставляет лимит размера молча выключенным;
 - наличие remote и `remote/<baseBranch>`, если remote задан;
 - для адаптера `opencode`: `opencode --version`, нужные флаги
   `opencode run --help`, `opencode debug agents`, режим агентов

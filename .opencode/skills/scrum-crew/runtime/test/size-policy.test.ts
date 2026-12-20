@@ -11,13 +11,7 @@ import type { LoopConfig } from "../src/types.ts";
 const here = dirname(fileURLToPath(import.meta.url));
 const skillRoot = resolve(here, "../..");
 
-const EXPECTED_INCLUDE = [
-  "apps/**",
-  "packages/**",
-  "scripts/**",
-  "infra/**",
-  "apps/api/drizzle/*.sql",
-];
+const EXPECTED_INCLUDE = ["**"];
 const EXPECTED_EXCLUDE = [
   "docs/**",
   ".scrum/**",
@@ -26,6 +20,7 @@ const EXPECTED_EXCLUDE = [
   "**/pnpm-lock.yaml",
   "**/package-lock.json",
   "**/yarn.lock",
+  "**/*.md",
 ];
 
 function extractArray(doc: string, key: string): string[] {
@@ -111,4 +106,21 @@ test("invalid sizePolicy is rejected by validateConfig", () => {
   const errors = validateConfig(config);
   assert.ok(errors.some((error) => error.includes("gates.sizePolicy.include")));
   assert.ok(errors.some((error) => error.includes("gates.sizePolicy.exclude")));
+});
+
+test("default size policy counts additions in a generic src/ project", () => {
+  const config = defaultConfig();
+  config.gates.maxPrAdditions = 10;
+  const result = checkSize(
+    [
+      { path: "src/app.ts", additions: 7, binary: false },
+      { path: "tests/app.test.ts", additions: 4, binary: false },
+      { path: "docs/guide.md", additions: 100, binary: false },
+    ],
+    config,
+  );
+  assert.equal(result.ok, false);
+  assert.equal(result.details?.additions, 11);
+  const counted = result.details?.counted as Record<string, number>;
+  assert.deepEqual(Object.keys(counted).sort(), ["src/app.ts", "tests/app.test.ts"]);
 });

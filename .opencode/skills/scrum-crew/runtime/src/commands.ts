@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { defaultConfig, loadConfig, validateConfig, CONFIG_RELATIVE_PATH } from "./config.ts";
+import { defaultConfig, loadConfig, sizePolicyMatchesFiles, validateConfig, CONFIG_RELATIVE_PATH } from "./config.ts";
 import { EXIT } from "./loop.ts";
 import { Store } from "./store.ts";
 import { GitHubClient } from "./github.ts";
@@ -124,6 +124,9 @@ export async function validateProject(rootInput: string, forRun = false): Promis
     return { ...result, ok: false };
   }
   errors.push(...validateConfig(config, { requireVerify: true }));
+  if (!sizePolicyMatchesFiles(root, config)) {
+    errors.push("gates.sizePolicy.include matches no files in the repository; size gate would be disabled");
+  }
   errors.push(...store.validateControlFiles());
   let state: ReturnType<Store["readState"]> | null = null;
   let board: ReturnType<Store["readBoard"]> | null = null;

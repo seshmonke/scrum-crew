@@ -66,6 +66,10 @@ export interface LoopConfig {
       include: string[];
       exclude: string[];
     };
+    preflight: {
+      schemaPaths: string[];
+      backlogPath: string;
+    };
     protectedPaths: string[];
     testPathPatterns: string[];
     redEvidenceTiers: Tier[];

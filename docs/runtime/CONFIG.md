@@ -123,8 +123,10 @@ Force push не используется: локальная ветка rebase-�
 | Ключ | Тип | Дефолт | Значение |
 |---|---|---|---|
 | `gates.maxPrAdditions` | integer > 0 | `1200` | максимум добавленных строк code+tests по манифесту `sizePolicy` |
-| `gates.sizePolicy.include` | string[] | `["apps/**", "packages/**", "scripts/**", "infra/**", "apps/api/drizzle/*.sql"]` | glob-пути production-кода и тестов, входящие в лимит |
-| `gates.sizePolicy.exclude` | string[] | `["docs/**", ".scrum/**", "openspec/**", "apps/api/drizzle/meta/**", "**/pnpm-lock.yaml", "**/package-lock.json", "**/yarn.lock"]` | glob-пути, не входящие в лимит: docs, evidence, openspec, generated drizzle snapshots, lockfiles |
+| `gates.sizePolicy.include` | string[] | `["**"]` | glob-пути production-кода и тестов, входящие в лимит |
+| `gates.sizePolicy.exclude` | string[] | `["docs/**", ".scrum/**", "openspec/**", "apps/api/drizzle/meta/**", "**/pnpm-lock.yaml", "**/package-lock.json", "**/yarn.lock", "**/*.md"]` | glob-пути, не входящие в лимит: docs, evidence, openspec, generated drizzle snapshots, lockfiles, markdown |
+| `gates.preflight.schemaPaths` | string[] | `["src", "packages/shared/src", "apps/api/src"]` | каталоги, в которых preflight ищет shared/API-схемы для полей AC и delta-спек |
+| `gates.preflight.backlogPath` | string | `"docs/tasks/backlog.md"` | относительный путь к backlog для residual PBI |
 | `gates.protectedPaths` | string[] | см. ниже | glob-пути, запрещённые в diff задачи |
 | `gates.testPathPatterns` | string[] | `["**/*.test.*", "**/*.spec.*", "test/**", "tests/**", "**/__tests__/**"]` | как определять тестовые файлы в diff |
 | `gates.redEvidenceTiers` | Tier[] | `["T1", "T2"]` | для каких Tier обязательны тесты и RED-проба |
@@ -133,10 +135,18 @@ Force push не используется: локальная ветка rebase-�
 
 Политика размера — один манифест `sizePolicy` (include + exclude): файл
 считается code+tests, только если совпал с `include` и не совпал с
-`exclude`. `openspec/**`, docs, evidence `.scrum/**`, generated drizzle
-snapshots и lockfiles в лимит не входят. Старый ключ `sizeExemptPaths`
-принимается только при загрузке как миграция в `sizePolicy.exclude`;
-новые конфиги должны использовать `sizePolicy`.
+`exclude`. По умолчанию `include` — `["**"]`, поэтому проекты с `src/`
+или другим layout не отключают лимит молча; исключены `openspec/**`,
+docs, markdown, evidence `.scrum/**`, generated drizzle snapshots и
+lockfiles. Если политика не матчит ни одного файла репозитория,
+`validate` падает с ошибкой. Старый ключ `sizeExemptPaths` принимается
+только при загрузке как миграция в `sizePolicy.exclude`; новые конфиги
+должны использовать `sizePolicy`.
+
+Preflight ищет поля AC/delta-спек в каталогах
+`gates.preflight.schemaPaths` и residual PBI — в
+`gates.preflight.backlogPath`. Настройте пути под layout проекта, если
+схемы лежат вне `src/`, `packages/shared/src` и `apps/api/src`.
 
 Дефолтные `protectedPaths`:
 

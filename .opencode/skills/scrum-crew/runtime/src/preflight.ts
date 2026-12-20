@@ -73,11 +73,10 @@ function briefAc(source: string): string {
   return lines.slice(start + 1, end).join("\n");
 }
 
-function schemaCorpus(root: string): string {
-  const files = [
-    ...walkFiles(root, join(root, "packages/shared/src")),
-    ...walkFiles(root, join(root, "apps/api/src")),
-  ].filter((file) => [".ts", ".tsx", ".js", ".mjs"].includes(extname(file)));
+function schemaCorpus(root: string, config: LoopConfig): string {
+  const files = config.gates.preflight.schemaPaths.flatMap((schemaPath) =>
+    walkFiles(root, join(root, schemaPath)),
+  ).filter((file) => [".ts", ".tsx", ".js", ".mjs"].includes(extname(file)));
   if (files.length === 0) return "";
   return files
     .filter((file) => !/\.(test|spec)\./.test(basename(file)))
@@ -85,8 +84,12 @@ function schemaCorpus(root: string): string {
     .join("\n");
 }
 
-export function residualPbiRegistered(root: string, pbiId: string): boolean {
-  const backlogPath = join(root, "docs/tasks/backlog.md");
+export function residualPbiRegistered(
+  root: string,
+  pbiId: string,
+  backlogRelativePath = "docs/tasks/backlog.md",
+): boolean {
+  const backlogPath = join(root, backlogRelativePath);
   if (!existsSync(backlogPath)) return false;
   const lines = readFileSync(backlogPath, "utf8").split(/\r?\n/);
   const idPattern = new RegExp(`(^|[^A-Za-z0-9-])${escapeRegExp(pbiId)}($|[^A-Za-z0-9-])`);
@@ -188,7 +191,8 @@ export function preflightTask(
     }
   }
 
-  const corpus = schemaCorpus(root);
+  const backlogPath = config.gates.preflight.backlogPath;
+  const corpus = schemaCorpus(root, config);
   if (corpus !== "") {
     const specFields: string[] = [];
     if (!meta.change.startsWith("No spec change:")) {
@@ -203,13 +207,13 @@ export function preflightTask(
     for (const field of fields) {
       if (new RegExp(`\\b${escapeRegExp(field)}\\b`).test(corpus)) continue;
       if (residual) {
-        if (residualPbiRegistered(root, residual)) continue;
+        if (residualPbiRegistered(root, residual, backlogPath)) continue;
         errors.push(
-          `task ${task.id}: residual PBI ${residual} for field "${field}" is not registered in docs/tasks/backlog.md with owner and due date (${briefPath})`,
+          `task ${task.id}: residual PBI ${residual} for field "${field}" is not registered in ${backlogPath} with owner and due date (${briefPath})`,
         );
       } else {
         errors.push(
-          `task ${task.id}: field "${field}" from AC/spec not found in shared/API schemas; add it or declare "Residual PBI: PBI-..." with owner and due date in docs/tasks/backlog.md (${briefPath})`,
+          `task ${task.id}: field "${field}" from AC/spec not found in shared/API schemas; add it or declare "Residual PBI: PBI-..." with owner and due date in ${backlogPath} (${briefPath})`,
         );
       }
     }

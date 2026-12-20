@@ -1,5 +1,19 @@
 # Миграции crew-loop
 
+## v0.11.0 → v0.12.0
+
+- **Платформы:** официально поддерживаются Linux, macOS и WSL2; нативный
+  Windows не поддерживается, Windows-установщики удалены.
+- **Установочный payload:** архив ручного режима, `runtime/test`,
+  `runtime/examples` и `runtime/node_modules` больше не копируются.
+- **Размер PR:** `gates.sizePolicy.include` по умолчанию `["**"]`,
+  `exclude` дополнен `**/*.md`. Политика, не матчащая ни одного файла
+  репозитория, теперь блокирует `validate`.
+- **Preflight:** пути схем и backlog настраиваются через
+  `gates.preflight.schemaPaths` (дефолт `["src",
+  "packages/shared/src", "apps/api/src"]`) и
+  `gates.preflight.backlogPath` (дефолт `docs/tasks/backlog.md`).
+
 ## v0.10.0 → v0.11.0
 
 Изменения `v0.11.0` обратно совместимы для данных проекта; установка —

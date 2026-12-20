@@ -28,13 +28,13 @@ reviewer'а и проверок рантайма. Merge train и работу с
 - Doc change: правка host-файла или `No doc change: <причина>`; drift-чек —
   `references/openspec.md`.
 - Лимит размера PR задаётся `gates.maxPrAdditions` (по умолчанию 1200) и
-  манифестом `gates.sizePolicy` include/exclude: считаются additions
-  production-кода и тестов из `apps/**`, `packages/**`, `scripts/**`,
-  `infra/**` и `apps/api/drizzle/*.sql`. `docs/**`, `.scrum/**`,
-  `openspec/**`, `apps/api/drizzle/meta/**` и lockfiles в лимит не входят;
-  файлы вне include тоже не считаются. Проект может сузить/расширить
-  манифест и лимит в `.scrum/loop.json` (например, 1000 ± 200 в правилах
-  проекта).
+  манифестом `gates.sizePolicy` include/exclude. По умолчанию include —
+  `["**"]`: считаются additions кода и тестов в любом layout, включая
+  `src/`. Исключены `docs/**`, `.scrum/**`, `openspec/**`,
+  `apps/api/drizzle/meta/**`, lockfiles и markdown (`**/*.md`). Проект
+  может сузить/расширить манифест и лимит в `.scrum/loop.json` (например,
+  1000 ± 200 в правилах проекта); политика без единого совпадения с
+  файлами репозитория блокирует `validate`.
 - `review-gate` в CI запускается на `synchronize`, `reopened`, `labeled` и
   `unlabeled`, а не на `opened`: PR создаётся с меткой `reviewed` или метка
   добавляется до ожидания checks, поэтому гонки с `opened` нет.

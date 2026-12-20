@@ -61,7 +61,7 @@
   "gates": {
     "maxPrAdditions": 1200,
     "sizePolicy": {
-      "include": ["apps/**", "packages/**", "scripts/**", "infra/**", "apps/api/drizzle/*.sql"],
+      "include": ["**"],
       "exclude": [
         "docs/**",
         ".scrum/**",
@@ -69,8 +69,13 @@
         "apps/api/drizzle/meta/**",
         "**/pnpm-lock.yaml",
         "**/package-lock.json",
-        "**/yarn.lock"
+        "**/yarn.lock",
+        "**/*.md"
       ]
+    },
+    "preflight": {
+      "schemaPaths": ["src", "packages/shared/src", "apps/api/src"],
+      "backlogPath": "docs/tasks/backlog.md"
     },
     "protectedPaths": [
       ".scrum/state.json",

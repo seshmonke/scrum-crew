@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import type { LoopConfig, Tier } from "./types.ts";
-import { sha256 } from "./util.ts";
+import { matchesAny, normalizeRelative, sha256, toPosix } from "./util.ts";
 
 export const CONFIG_RELATIVE_PATH = ".scrum/loop.json";
 
@@ -94,7 +94,7 @@ export function defaultConfig(): LoopConfig {
     gates: {
       maxPrAdditions: 1200,
       sizePolicy: {
-        include: ["apps/**", "packages/**", "scripts/**", "infra/**", "apps/api/drizzle/*.sql"],
+        include: ["**"],
         exclude: [
           "docs/**",
           ".scrum/**",
@@ -103,7 +103,12 @@ export function defaultConfig(): LoopConfig {
           "**/pnpm-lock.yaml",
           "**/package-lock.json",
           "**/yarn.lock",
+          "**/*.md",
         ],
+      },
+      preflight: {
+        schemaPaths: ["src", "packages/shared/src", "apps/api/src"],
+        backlogPath: "docs/tasks/backlog.md",
       },
       protectedPaths: [...DEFAULT_PROTECTED_PATHS],
       testPathPatterns: [
@@ -193,6 +198,34 @@ export function loadConfig(root: string): LoopConfig {
 
 export function configHash(config: LoopConfig): string {
   return sha256(JSON.stringify(config));
+}
+
+function isSafeRelativeConfigPath(value: string): boolean {
+  if (value.trim() === "" || value.includes("\\") || value.startsWith("/") || /^[A-Za-z]:/.test(value)) {
+    return false;
+  }
+  return !value.split("/").some((segment) => segment === "" || segment === "." || segment === "..");
+}
+
+export function sizePolicyMatchesFiles(root: string, config: LoopConfig): boolean {
+  const policy = config.gates.sizePolicy;
+  const visit = (dir: string): boolean => {
+    if (!existsSync(dir)) return false;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if ([".git", "node_modules", ".worktrees", "dist", "coverage"].includes(entry.name)) continue;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (visit(full)) return true;
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const rel = toPosix(normalizeRelative(relative(root, full)));
+      if (matchesAny(rel, policy.include) && !matchesAny(rel, policy.exclude)) return true;
+    }
+    return false;
+  };
+  if (typeof root !== "string" || !existsSync(root) || !statSync(root).isDirectory()) return false;
+  return visit(root);
 }
 
 export function validateConfig(config: LoopConfig, options: { requireVerify?: boolean } = {}): string[] {
@@ -301,6 +334,18 @@ export function validateConfig(config: LoopConfig, options: { requireVerify?: bo
     if (!Array.isArray(values) || values.length === 0 || values.some((value) => typeof value !== "string" || value === "")) {
       push(`gates.sizePolicy.${key} must be a non-empty array of non-empty strings`);
     }
+  }
+  const preflight = config.gates.preflight;
+  if (
+    !preflight ||
+    !Array.isArray(preflight.schemaPaths) ||
+    preflight.schemaPaths.length === 0 ||
+    preflight.schemaPaths.some((value) => typeof value !== "string" || !isSafeRelativeConfigPath(value))
+  ) {
+    push("gates.preflight.schemaPaths must be a non-empty array of safe relative paths");
+  }
+  if (typeof preflight?.backlogPath !== "string" || !isSafeRelativeConfigPath(preflight.backlogPath)) {
+    push("gates.preflight.backlogPath must be a safe relative path");
   }
   for (const [key, values] of Object.entries({
     protectedPaths: config.gates.protectedPaths,
