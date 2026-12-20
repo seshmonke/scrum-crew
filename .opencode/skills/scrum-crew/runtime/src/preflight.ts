@@ -86,7 +86,7 @@ function schemaCorpus(root: string): string {
     .join("\n");
 }
 
-function residualChecked(root: string, pbiId: string): boolean {
+export function residualPbiRegistered(root: string, pbiId: string): boolean {
   const backlogPath = join(root, "docs/tasks/backlog.md");
   if (!existsSync(backlogPath)) return false;
   const lines = readFileSync(backlogPath, "utf8").split(/\r?\n/);
@@ -204,7 +204,7 @@ export function preflightTask(
     for (const field of fields) {
       if (new RegExp(`\\b${escapeRegExp(field)}\\b`).test(corpus)) continue;
       if (residual) {
-        if (residualChecked(root, residual)) continue;
+        if (residualPbiRegistered(root, residual)) continue;
         errors.push(
           `task ${task.id}: residual PBI ${residual} for field "${field}" is not registered in docs/tasks/backlog.md with owner and due date (${briefPath})`,
         );
