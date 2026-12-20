@@ -379,3 +379,73 @@ test("resume records a config change and refreshes the stored config hash", () =
   assert.ok(changed, "resume must report that config changed since the run started");
   assert.equal(changed.data.changed, true);
 });
+
+test("CI failure automatically grants a bounded fix cycle even when attempts limit is reached", () => {
+  const ghScript = `#!/bin/sh
+case "$1" in
+  auth) exit 0 ;;
+  label) printf '[{"name":"reviewed"}]\\n'; exit 0 ;;
+  pr)
+    case "$2" in
+      list) printf '[]\\n'; exit 0 ;;
+      create) printf 'https://github.com/example/repo/pull/7\\n'; exit 0 ;;
+      edit) exit 0 ;;
+      checks)
+        if [ -f ".checks-failed-once" ]; then
+          printf '[{"bucket":"pass","state":"SUCCESS","name":"ci"}]\\n'
+        else
+          printf failed > .checks-failed-once
+          printf '[{"bucket":"fail","state":"FAILURE","name":"ci"}]\\n'
+        fi
+        exit 0 ;;
+      view)
+        if [ -f ".fake-gh-merged" ]; then
+          printf '{"number":7,"state":"MERGED","mergeCommit":{"oid":"deadbeef"},"headRefOid":"x","url":"u"}\\n'
+        else
+          printf '{"number":7,"state":"OPEN","mergeCommit":null,"headRefOid":"x","url":"u"}\\n'
+        fi
+        exit 0 ;;
+      merge) printf merged > .fake-gh-merged; exit 0 ;;
+    esac ;;
+esac
+exit 1
+`;
+  const project = copyFixture((dir) => {
+    setConfig(dir, (config) => {
+      config.git.remote = "origin";
+      config.github.enabled = true;
+      config.github.binary = "./bin/gh";
+      config.github.checkTimeoutMinutes = 5;
+      config.limits.maxAttempts = 1;
+      config.limits.maxReviewRounds = 1;
+      config.limits.maxCiRedCycles = 2;
+    });
+    mkdirSync(join(dir, "bin"), { recursive: true });
+    writeFileSync(join(dir, "bin/gh"), ghScript);
+    chmodSync(join(dir, "bin/gh"), 0o755);
+    const scenario = readScenario(dir);
+    scenario.steps["worker:1"] = GOOD_WORKER;
+    scenario.steps["reviewer:1"] = APPROVE;
+    scenario.steps["worker:2"] = {
+      ...GOOD_WORKER,
+      writes: [
+        { path: "src/answer.mjs", content: "// fixed after CI red\nexport function answer() {\n  return 42;\n}\n" },
+        ...GOOD_WORKER.writes.slice(1),
+      ],
+    };
+    scenario.steps["reviewer:2"] = APPROVE;
+    writeScenario(dir, scenario);
+  });
+  const origin = join(dirname(project), "origin.git");
+  assert.equal(spawnSync("git", ["init", "--bare", origin], { encoding: "utf8" }).status, 0);
+  assert.equal(spawnSync("git", ["remote", "add", "origin", origin], { cwd: project, encoding: "utf8" }).status, 0);
+  assert.equal(spawnSync("git", ["push", "-u", "origin", "main"], { cwd: project, encoding: "utf8" }).status, 0);
+  const result = runCli(project, ["run", "--sprint", "1"]);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  const board = readJson<{ tasks: { status: string }[] }>(project, ".scrum/board.json");
+  assert.equal(board.tasks[0]?.status, "done");
+  const eventTypes = readEvents(project).map((event) => event.type);
+  assert.ok(eventTypes.includes("checks_failed"));
+  assert.ok(eventTypes.includes("checks_passed"));
+  assert.ok(eventTypes.includes("limit_extended"));
+});

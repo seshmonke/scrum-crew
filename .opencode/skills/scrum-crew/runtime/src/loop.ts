@@ -124,6 +124,17 @@ function shouldStopFile(store: Store): () => boolean {
   return () => existsSync(join(store.scrumDir, "STOP"));
 }
 
+function pendingStopRequest(ctx: LoopContext): { reason: string; source: string } | null {
+  if (existsSync(join(ctx.store.scrumDir, "STOP"))) {
+    return { reason: "STOP file", source: "file" };
+  }
+  const request = join(ctx.store.runDir(ctx.run.id), "stop.request");
+  if (existsSync(request)) {
+    return { reason: `soft stop: ${readTextIfExists(request)?.trim() || "soft stop"}`, source: "stop-command" };
+  }
+  return null;
+}
+
 function emptyUsage(): Usage {
   return { tokens: null, costUsd: null };
 }
@@ -1482,7 +1493,17 @@ async function handleMerging(ctx: LoopContext): Promise<number | null> {
         prNumber,
         ctx.config.github.checkTimeoutMinutes,
         ctx.config.github.checkPollSeconds,
+        () => pendingStopRequest(ctx) !== null,
       );
+      if (checks.stopped) {
+        const stop = pendingStopRequest(ctx);
+        if (stop) {
+          if (stop.source === "stop-command") {
+            rmSync(join(ctx.store.runDir(ctx.run.id), "stop.request"), { force: true });
+          }
+          return stopRun(ctx, stop.reason, stop.source);
+        }
+      }
       if (checks.failed) {
         ctx.run.ciRedCycles += 1;
         event(ctx, "checks_failed", { pr: prNumber, detail: checks.detail, cycles: ctx.run.ciRedCycles });
@@ -1490,6 +1511,15 @@ async function handleMerging(ctx: LoopContext): Promise<number | null> {
         if (ctx.run.ciRedCycles >= effectiveLimit(ctx, "ciRedCycles")) {
           return handleLimit(ctx, "ci_red");
         }
+        const extensions = ctx.run.extensions ?? emptyExtensions();
+        extensions.attempts += 1;
+        extensions.reviewRounds += 1;
+        ctx.run.extensions = extensions;
+        event(ctx, "limit_extended", {
+          reason: "ci_red",
+          granted: { attempts: 1, reviewRounds: 1 },
+          extensions: { ...extensions },
+        });
         updateTask(ctx, taskId, { status: "changes_requested", reason: ctx.run.lastError });
         setPhase(ctx, "FIXING");
         persist(ctx);

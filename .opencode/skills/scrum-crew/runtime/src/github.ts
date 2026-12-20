@@ -14,8 +14,18 @@ export interface CheckSummary {
   ok: boolean;
   pending: boolean;
   failed: boolean;
+  stopped?: boolean;
   buckets: Record<string, string>;
   detail: string;
+}
+
+async function sleepInterruptible(ms: number, shouldStop?: () => boolean): Promise<boolean> {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (shouldStop?.()) return true;
+    await sleep(Math.min(200, Math.max(0, deadline - Date.now())));
+  }
+  return Boolean(shouldStop?.());
 }
 
 function normalizeCheckBucket(value: string | undefined): string {
@@ -193,13 +203,23 @@ export class GitHubClient {
     return { ok: false, pending: true, failed: false, buckets, detail };
   }
 
-  async waitChecks(number: number, timeoutMinutes: number, pollSeconds: number): Promise<CheckSummary> {
+  async waitChecks(
+    number: number,
+    timeoutMinutes: number,
+    pollSeconds: number,
+    shouldStop?: () => boolean,
+  ): Promise<CheckSummary> {
     const deadline = Date.now() + timeoutMinutes * 60_000;
     let last: CheckSummary = { ok: false, pending: true, failed: false, buckets: {}, detail: "not polled" };
     while (Date.now() <= deadline) {
+      if (shouldStop?.()) {
+        return { ...last, ok: false, pending: true, failed: false, stopped: true, detail: `${last.detail}; stopped` };
+      }
       last = await this.checks(number);
       if (last.failed || (last.ok && !last.pending)) return last;
-      await sleep(pollSeconds * 1000);
+      if (await sleepInterruptible(pollSeconds * 1000, shouldStop)) {
+        return { ...last, ok: false, pending: true, failed: false, stopped: true, detail: `${last.detail}; stopped` };
+      }
     }
     return {
       ...last,

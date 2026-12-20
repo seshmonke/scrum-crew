@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { GitHubClient } from "../src/github.ts";
-import { copyFixture, editFile, readJson, runCli } from "./helpers/fixture.ts";
+import { copyFixture, editFile, readJson, runCli, spawnCli, waitFor } from "./helpers/fixture.ts";
 
 interface FakeGhResponse {
   stdout?: string;
@@ -238,4 +238,29 @@ test("empty pending checks pause with ci_pending instead of ci_red", () => {
   assert.equal(events.includes("checks_failed"), false);
   const board = readJson<{ tasks: { status: string }[] }>(project, ".scrum/board.json");
   assert.notEqual(board.tasks[0]?.status, "done");
+});
+
+test("waitChecks stops promptly when shouldStop becomes true", async () => {
+  const gh = makeGh({ "pr checks": { stdout: "[]" } });
+  const started = Date.now();
+  const summary = await new GitHubClient(gh.binary, process.cwd()).waitChecks(
+    7,
+    0.005,
+    0.3,
+    () => Date.now() - started >= 30,
+  );
+  assert.equal(summary.stopped, true);
+  assert.ok(Date.now() - started < 250, "stop must interrupt the poll sleep");
+});
+
+test("STOP file interrupts waiting for CI checks", async () => {
+  const project = setupPrFixture("[]", { checkTimeoutMinutes: 0.01, checkPollSeconds: 2 });
+  const running = spawnCli(project, ["run", "--sprint", "1"]);
+  await waitFor(() => {
+    const log = join(project, ".gh-calls.log");
+    return existsSync(log) && readFileSync(log, "utf8").includes("pr checks 7");
+  });
+  writeFileSync(join(project, ".scrum/STOP"), "stop now\n");
+  const result = await running.done;
+  assert.equal(result.status, 5, result.stderr + result.stdout);
 });

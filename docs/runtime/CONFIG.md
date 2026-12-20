@@ -36,7 +36,7 @@
 | `maxTaskCostUsd` | number ≥ 0 \| null | `null` | лимит стоимости на задачу, USD |
 | `maxRunCostUsd` | number ≥ 0 \| null | `null` | лимит стоимости на ран, USD |
 | `pauseAtBudgetRatio` | number (0, 1] | `0.9` | доля лимита, при достижении которой ран ставится на паузу |
-| `maxCiRedCycles` | integer > 0 | `2` | сколько раз красный CI возвращает задачу в FIXING до остановки; ручной `resume` после `ci_red` явно добавляет один цикл |
+| `maxCiRedCycles` | integer > 0 | `2` | сколько раз красный CI возвращает задачу в FIXING до остановки; каждый автоматический CI-цикл добавляет отдельные attempt и review round, ручной `resume` после `ci_red` явно добавляет ещё один цикл |
 
 При отсутствии usage от адаптера токенные и стоимостные лимиты не
 применяются; пишется `budget_warning` и `usage_missing: true`.
