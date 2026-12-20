@@ -16,7 +16,7 @@ npm run test:coverage
 
 `test:coverage` включает все `src/**/*.ts`, а не отдельный список файлов.
 Пороги — строки 87%, ветви 72%, функции 89% (финальный замер v0.12: 87,09 /
-72,06 / 89,76). CI-репозитория скилла (`.github/workflows/ci.yml`) запускает
+72,0 / 89,76). CI-репозитория скилла (`.github/workflows/ci.yml`) запускает
 `npm ci`, typecheck, тесты, coverage по всему рантайму, `check-public` и
 smoke установщика/документации на Ubuntu и macOS; действия прибиты к
 полным SHA, токен имеет только `contents: read`.
