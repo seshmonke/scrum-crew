@@ -93,6 +93,8 @@ export interface LoopOptions {
   taskId?: string;
   maxTasks?: number;
   resumeRunId?: string;
+  resumeReason?: string;
+  resumeSource?: string;
 }
 
 interface LoopContext {
@@ -122,6 +124,42 @@ function emptyUsage(): Usage {
 function addNullable(current: number | null, value: number | null | undefined): number | null {
   if (value === null || value === undefined) return current;
   return (current ?? 0) + value;
+}
+
+function emptyExtensions() {
+  return { attempts: 0, reviewRounds: 0, ciRedCycles: 0, windows: 0 };
+}
+
+function ensureRunCompat(run: RunState): void {
+  if (typeof run.taskActiveMs !== "number" || !Number.isFinite(run.taskActiveMs)) run.taskActiveMs = 0;
+  if (run.taskActiveSince === undefined) run.taskActiveSince = null;
+  run.extensions ??= emptyExtensions();
+}
+
+function freezeActiveTime(run: RunState, now = Date.now()): void {
+  ensureRunCompat(run);
+  if (!run.taskActiveSince) return;
+  const started = Date.parse(run.taskActiveSince);
+  if (Number.isFinite(started)) {
+    run.taskActiveMs = (run.taskActiveMs ?? 0) + Math.max(0, now - started);
+  }
+  run.taskActiveSince = null;
+}
+
+function activeTaskMs(run: RunState, now = Date.now()): number {
+  ensureRunCompat(run);
+  const since = run.taskActiveSince ? Date.parse(run.taskActiveSince) : Number.NaN;
+  return (run.taskActiveMs ?? 0) + (Number.isFinite(since) ? Math.max(0, now - since) : 0);
+}
+
+function effectiveLimit(ctx: LoopContext, key: "attempts" | "reviewRounds" | "ciRedCycles"): number {
+  ensureRunCompat(ctx.run);
+  const base = key === "attempts"
+    ? ctx.config.limits.maxAttempts
+    : key === "reviewRounds"
+      ? ctx.config.limits.maxReviewRounds
+      : ctx.config.limits.maxCiRedCycles;
+  return base + (ctx.run.extensions?.[key] ?? 0);
 }
 
 function newRunState(id: string, sprint: number, config: LoopConfig, maxTasks: number | null): RunState {
@@ -160,6 +198,9 @@ function newRunState(id: string, sprint: number, config: LoopConfig, maxTasks: n
     resumeAfterQuestion: false,
     maxTasks,
     taskStartedAt: null,
+    taskActiveMs: 0,
+    taskActiveSince: null,
+    extensions: emptyExtensions(),
     pr: null,
     branch: null,
     worktree: null,
@@ -281,6 +322,7 @@ function budgetThresholdExceeded(ctx: LoopContext): string | null {
 }
 
 async function stopRun(ctx: LoopContext, reason: string, source: string): Promise<number> {
+  freezeActiveTime(ctx.run);
   ctx.run.status = "stopped";
   ctx.run.stopReason = reason;
   ctx.run.pause = { reason: "stopped", taskId: ctx.run.taskId ?? undefined };
@@ -296,6 +338,7 @@ async function pauseRun(
   details: Record<string, unknown> = {},
   exitCode: number = EXIT.PAUSED,
 ): Promise<number> {
+  freezeActiveTime(ctx.run);
   ctx.run.status = "paused";
   ctx.run.pause = {
     reason,
@@ -310,6 +353,7 @@ async function pauseRun(
 }
 
 async function finishRun(ctx: LoopContext): Promise<number> {
+  freezeActiveTime(ctx.run);
   ctx.run.status = "finished";
   ctx.run.pause = null;
   ctx.run.currentStep = null;
@@ -321,6 +365,7 @@ async function finishRun(ctx: LoopContext): Promise<number> {
 }
 
 async function escalateRun(ctx: LoopContext, message: string): Promise<number> {
+  freezeActiveTime(ctx.run);
   ctx.run.status = "escalated";
   ctx.run.lastError = message;
   ctx.run.pause = { reason: "error", taskId: ctx.run.taskId ?? undefined };
@@ -375,6 +420,9 @@ function resetTaskState(ctx: LoopContext): void {
   ctx.run.baseSha = null;
   ctx.run.pr = null;
   ctx.run.taskStartedAt = null;
+  ctx.run.taskActiveMs = 0;
+  ctx.run.taskActiveSince = null;
+  ctx.run.extensions = emptyExtensions();
   ctx.run.lastError = null;
   ctx.run.pendingAnswer = null;
   ctx.run.resumeAfterQuestion = false;
@@ -409,6 +457,19 @@ function approvalForTask(store: Store, taskId: string): Set<string> {
   } catch {
     return new Set();
   }
+}
+
+function existingReviewRound(store: Store, sprint: number, taskId: string): number {
+  const dir = join(store.scrumDir, "reviews");
+  if (!existsSync(dir)) return 0;
+  const prefix = `${padSprint(sprint)}-${taskId}-r`;
+  let max = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.startsWith(prefix) || !entry.name.endsWith(".md")) continue;
+    const round = Number.parseInt(entry.name.slice(prefix.length, -3), 10);
+    if (Number.isInteger(round) && round > max) max = round;
+  }
+  return max;
 }
 
 async function selectTask(ctx: LoopContext): Promise<number | null> {
@@ -458,7 +519,7 @@ async function selectTask(ctx: LoopContext): Promise<number | null> {
     ctx.brief = meta;
     ctx.run.phase = "PREPARING";
     ctx.run.attempt = 0;
-    ctx.run.reviewRound = 0;
+    ctx.run.reviewRound = existingReviewRound(ctx.store, ctx.run.sprint, task.id);
     ctx.run.ciRedCycles = 0;
     ctx.run.workerSession = null;
     ctx.run.reviewerSession = null;
@@ -468,6 +529,9 @@ async function selectTask(ctx: LoopContext): Promise<number | null> {
     ctx.run.worktree = null;
     ctx.run.baseSha = null;
     ctx.run.taskStartedAt = nowIso();
+    ctx.run.taskActiveMs = 0;
+    ctx.run.taskActiveSince = nowIso();
+    ctx.run.extensions = emptyExtensions();
     ctx.run.usage.taskTokens = null;
     ctx.run.usage.taskCostUsd = null;
     ctx.run.lastError = null;
@@ -502,7 +566,7 @@ async function selectTask(ctx: LoopContext): Promise<number | null> {
 
 async function runAgent(ctx: LoopContext, request: Omit<AgentRunRequest, "root" | "runId" | "taskId" | "sprint" | "phase" | "attempt" | "round" | "config" | "shouldStop" | "timeoutMs"> & { timeoutMs?: number }): Promise<AgentRunResult> {
   const remainingMs = ctx.run.taskStartedAt
-    ? Math.max(1000, Date.parse(ctx.run.taskStartedAt) + ctx.config.limits.maxTaskMinutes * 60_000 - Date.now())
+    ? Math.max(1000, ctx.config.limits.maxTaskMinutes * 60_000 - activeTaskMs(ctx.run))
     : ctx.config.limits.maxTaskMinutes * 60_000;
   const timeoutMs = request.timeoutMs ?? remainingMs;
   ctx.run.currentStep = { name: `${request.role}:${request.key}`, key: request.key, startedAt: nowIso() };
@@ -667,6 +731,7 @@ async function checkTaskQuestion(ctx: LoopContext): Promise<boolean> {
   updateTask(ctx, ctx.run.taskId, { question: `.scrum/questions/${id}.md` });
   ctx.store.checkpointTask(ctx.run.id, ctx.run.taskId, taskDir);
   event(ctx, "question_asked", { questionId: id, artifact: `.scrum/questions/${id}.md` });
+  freezeActiveTime(ctx.run);
   ctx.run.status = "paused";
   ctx.run.pause = { reason: "question", questionId: id, taskId: ctx.run.taskId };
   ctx.run.currentStep = null;
@@ -680,7 +745,7 @@ async function handleWorkerPhase(ctx: LoopContext, phase: "WORKING" | "FIXING"):
   const isResumeAfterQuestion = ctx.run.resumeAfterQuestion;
   const replaying = Boolean(ctx.replayingStep && ctx.run.currentStep?.name.startsWith("worker:"));
   if (!isResumeAfterQuestion && !replaying) {
-    if (ctx.run.attempt >= ctx.config.limits.maxAttempts) {
+    if (ctx.run.attempt >= effectiveLimit(ctx, "attempts")) {
       return handleLimit(ctx, "attempts");
     }
     ctx.run.attempt += 1;
@@ -730,7 +795,7 @@ async function handleWorkerPhase(ctx: LoopContext, phase: "WORKING" | "FIXING"):
     : result.error ?? `worker exited with ${String(result.exitCode)}`;
   ctx.run.lastError = reason;
   persist(ctx);
-  if (ctx.run.attempt >= ctx.config.limits.maxAttempts) return handleLimit(ctx, "attempts");
+  if (ctx.run.attempt >= effectiveLimit(ctx, "attempts")) return handleLimit(ctx, "attempts");
   setPhase(ctx, "FIXING");
   persist(ctx);
   return null;
@@ -821,7 +886,7 @@ async function handleVerifying(ctx: LoopContext): Promise<number | null> {
     ctx.run.currentStep = null;
     ctx.run.lastError = publicReasons.join("; ");
     updateTask(ctx, taskId, { status: "changes_requested", reason: ctx.run.lastError });
-    if (ctx.run.attempt >= ctx.config.limits.maxAttempts) return handleLimit(ctx, "attempts");
+    if (ctx.run.attempt >= effectiveLimit(ctx, "attempts")) return handleLimit(ctx, "attempts");
     setPhase(ctx, "FIXING");
     persist(ctx);
     return null;
@@ -932,7 +997,7 @@ async function handleVerifying(ctx: LoopContext): Promise<number | null> {
     ctx.store.checkpointTask(ctx.run.id, taskId, taskDir);
     ctx.run.currentStep = null;
     updateTask(ctx, taskId, { status: "changes_requested", reason: ctx.run.lastError });
-    if (ctx.run.attempt >= ctx.config.limits.maxAttempts) return handleLimit(ctx, "attempts");
+    if (ctx.run.attempt >= effectiveLimit(ctx, "attempts")) return handleLimit(ctx, "attempts");
     setPhase(ctx, "FIXING");
     persist(ctx);
     return null;
@@ -941,7 +1006,7 @@ async function handleVerifying(ctx: LoopContext): Promise<number | null> {
   ctx.store.checkpointTask(ctx.run.id, taskId, taskDir);
   ctx.run.currentStep = null;
   if (reasons.length === 0 && verifyOk && !stopped) {
-    if (ctx.run.reviewRound >= ctx.config.limits.maxReviewRounds) {
+    if (ctx.run.reviewRound >= effectiveLimit(ctx, "reviewRounds")) {
       return handleLimit(ctx, "review_rounds");
     }
     ctx.run.reviewRound += 1;
@@ -953,7 +1018,7 @@ async function handleVerifying(ctx: LoopContext): Promise<number | null> {
   }
   ctx.run.lastError = reasons.join("; ");
   updateTask(ctx, taskId, { status: "changes_requested", reason: ctx.run.lastError });
-  if (ctx.run.attempt >= ctx.config.limits.maxAttempts) return handleLimit(ctx, "attempts");
+  if (ctx.run.attempt >= effectiveLimit(ctx, "attempts")) return handleLimit(ctx, "attempts");
   setPhase(ctx, "FIXING");
   persist(ctx);
   return null;
@@ -990,7 +1055,7 @@ async function handleReviewing(ctx: LoopContext): Promise<number | null> {
   if (primaryMeta.verdict === "REQUEST_CHANGES") {
     ctx.run.lastError = `review round ${round}: ${primaryMeta.blocking.map((item) => `${item.severity} ${item.file}: ${item.finding}`).join("; ")}`;
     updateTask(ctx, taskId, { status: "changes_requested", reason: ctx.run.lastError });
-    if (round >= ctx.config.limits.maxReviewRounds) return handleLimit(ctx, "review_rounds");
+    if (round >= effectiveLimit(ctx, "reviewRounds")) return handleLimit(ctx, "review_rounds");
     setPhase(ctx, "FIXING");
     persist(ctx);
     return null;
@@ -1012,7 +1077,7 @@ async function handleReviewing(ctx: LoopContext): Promise<number | null> {
     if (securityMeta.verdict === "REQUEST_CHANGES") {
       ctx.run.lastError = `security review round ${round}: ${securityMeta.blocking.map((item) => `${item.severity} ${item.file}: ${item.finding}`).join("; ")}`;
       updateTask(ctx, taskId, { status: "changes_requested", reason: ctx.run.lastError });
-      if (round >= ctx.config.limits.maxReviewRounds) return handleLimit(ctx, "review_rounds");
+      if (round >= effectiveLimit(ctx, "reviewRounds")) return handleLimit(ctx, "review_rounds");
       setPhase(ctx, "FIXING");
       persist(ctx);
       return null;
@@ -1074,10 +1139,22 @@ async function runReviewSession(ctx: LoopContext, security: boolean): Promise<nu
   const mainReview = security
     ? ctx.store.reviewPath(ctx.run.sprint, taskId, round, true)
     : ctx.store.reviewPath(ctx.run.sprint, taskId, round, false);
-  atomicWriteFileSync(mainReview, source);
+  let finalMeta = meta;
+  if (existsSync(mainReview)) {
+    // Never overwrite review history: replay validates and keeps the existing verdict.
+    const existingSource = sanitizeLocalPaths(readFileSync(mainReview, "utf8"), [worktree, ctx.root, tmpdir()]);
+    finalMeta = validateReviewFile(existingSource, {
+      task: taskId,
+      round,
+      reviewer: agent,
+      pr: ctx.run.pr,
+    });
+  } else {
+    atomicWriteFileSync(mainReview, source);
+  }
   rmSync(worktreeReview, { force: true });
   ctx.store.checkpointTask(ctx.run.id, taskId, ctx.store.worktreeTaskDir(worktree, ctx.run.sprint, taskId));
-  ctx.lastReviewMeta = meta;
+  ctx.lastReviewMeta = finalMeta;
   return null;
 }
 
@@ -1236,7 +1313,7 @@ async function handleMerging(ctx: LoopContext): Promise<number | null> {
         ctx.run.ciRedCycles += 1;
         event(ctx, "checks_failed", { pr: prNumber, detail: checks.detail, cycles: ctx.run.ciRedCycles });
         ctx.run.lastError = `CI checks failed: ${checks.detail}`;
-        if (ctx.run.ciRedCycles >= ctx.config.limits.maxCiRedCycles) {
+        if (ctx.run.ciRedCycles >= effectiveLimit(ctx, "ciRedCycles")) {
           return handleLimit(ctx, "ci_red");
         }
         updateTask(ctx, taskId, { status: "changes_requested", reason: ctx.run.lastError });
@@ -1310,8 +1387,7 @@ async function step(ctx: LoopContext): Promise<number | null> {
     return selectTask(ctx);
   }
   if (ctx.run.taskStartedAt) {
-    const deadline = Date.parse(ctx.run.taskStartedAt) + ctx.config.limits.maxTaskMinutes * 60_000;
-    if (Date.now() > deadline) {
+    if (activeTaskMs(ctx.run) > ctx.config.limits.maxTaskMinutes * 60_000) {
       return handleLimit(ctx, "task_timeout");
     }
   }
@@ -1452,6 +1528,7 @@ export async function runLoop(root: string, config: LoopConfig, options: LoopOpt
     state.stop = false;
     state.human_gate = null;
   }
+  ensureRunCompat(run);
   store.acquireRunLock(run.id);
   const ctx: LoopContext = {
     store,
@@ -1476,8 +1553,44 @@ export async function runLoop(root: string, config: LoopConfig, options: LoopOpt
       ".scrum/STOP",
     ]);
     if (resumed) {
+      ensureRunCompat(ctx.run);
+      const previousPause = ctx.run.pause;
+      const resumeReason = options.resumeReason ?? previousPause?.reason ?? "manual";
+      const resumeSource = options.resumeSource ?? "resume";
+      const extensions = ctx.run.extensions ?? emptyExtensions();
+      const granted: Record<string, number> = {};
+      const grant = (key: "attempts" | "reviewRounds" | "ciRedCycles"): void => {
+        extensions[key] += 1;
+        granted[key] = (granted[key] ?? 0) + 1;
+      };
       ctx.run.status = "running";
       ctx.run.pause = null;
+      const hadTask = Boolean(ctx.run.taskId);
+      if (hadTask) {
+        ctx.run.taskActiveMs = 0;
+        ctx.run.taskActiveSince = nowIso();
+        extensions.windows += 1;
+      }
+      if (resumeReason === "attempts") {
+        grant("attempts");
+        if (["WORKING", "VERIFYING", "REVIEWING", "FIXING"].includes(ctx.run.phase ?? "")) {
+          ctx.run.phase = "FIXING";
+        }
+      } else if (resumeReason === "review_rounds") {
+        grant("reviewRounds");
+        grant("attempts");
+        if (ctx.run.phase === "REVIEWING" || ctx.run.phase === "WORKING") {
+          ctx.run.phase = "FIXING";
+        }
+      } else if (resumeReason === "ci_red") {
+        grant("ciRedCycles");
+        grant("attempts");
+        grant("reviewRounds");
+        if (ctx.run.phase === "MERGING" || ctx.run.phase === "REVIEWING") {
+          ctx.run.phase = "FIXING";
+        }
+      }
+      ctx.run.extensions = extensions;
       if (ctx.run.taskId && !ctx.brief) {
         const task = store.readBoard().tasks.find((entry) => entry.id === ctx.run.taskId);
         if (task) {
@@ -1485,7 +1598,23 @@ export async function runLoop(root: string, config: LoopConfig, options: LoopOpt
           ctx.brief = store.loadBrief(task, ctx.run.sprint);
         }
       }
-      event(ctx, "run_resumed", {});
+      event(ctx, "run_resumed", {
+        reason: resumeReason,
+        source: resumeSource,
+        pauseReason: previousPause?.reason ?? null,
+        questionId: previousPause?.questionId ?? null,
+        windowExtended: hadTask,
+        windowMinutes: hadTask ? ctx.config.limits.maxTaskMinutes : null,
+        granted,
+        extensions: { ...extensions },
+      });
+      if (Object.keys(granted).length > 0) {
+        event(ctx, "limit_extended", {
+          reason: resumeReason,
+          granted,
+          extensions: { ...extensions },
+        });
+      }
       persist(ctx);
     } else {
       event(ctx, "run_started", { sprint: options.sprint, maxTasks: options.maxTasks ?? null });

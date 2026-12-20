@@ -148,7 +148,7 @@ true`, а стоимостный и токенный лимиты не блок�
 `worker_finished`, `red_probe_passed`, `red_probe_failed`, `verify_passed`,
 `verify_failed`, `review_started`, `review_verdict`, `pr_opened`, `pr_updated`,
 `checks_passed`, `checks_failed`, `checks_pending`, `merged`, `task_done`, `paused`,
-`run_finished`, `run_stopped`, `stop_requested`, `limit_reached`, `deferred`,
+`run_finished`, `run_stopped`, `stop_requested`, `limit_reached`, `limit_extended`, `deferred`,
 `escalated`, `budget_warning`, `budget_paused`, `question_asked`,
 `question_answered`, `human_gate_requested`, `human_gate_approved`,
 `cleanup_failed`.
@@ -228,7 +228,11 @@ legacy-события. Недописанный хвост последней с
 `failed`. Причины паузы: `human_gate`, `question`, `budget`, `attempts`,
 `review_rounds`, `ci_red`, `ci_pending`, `task_timeout`, `error`, `stopped`. Дополнительные
 поля `byTask`, `currentStep`, `pause`, `usage` всегда присутствуют в файле,
-созданном рантаймом.
+созданном рантаймом. `taskActiveMs`/`taskActiveSince` хранят активное время
+текущей задачи (пауза обнуляет `taskActiveSince`), `extensions` — явные
+продления лимитов (`attempts`, `reviewRounds`, `ciRedCycles`, `windows`),
+выданные ручным `resume`/`answer`. События `run_resumed` и `limit_extended`
+содержат причину продления и выданные значения.
 
 ## `brief.md`: YAML frontmatter
 
