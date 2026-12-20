@@ -19,10 +19,12 @@
    обновите конфиг явно, чтобы политика была видна в проекте. `openspec/**`,
    `docs/**`, `.scrum/**`, generated drizzle snapshots и lockfiles в лимит
    не входят.
-3. **Brief.** Новые `ready`-задачи обязаны иметь `role` (slug из
-   `references/roles.md`); `skills` необязателен. Done/deferred/архивные
-   задачи без `role` не ломают `validate`; `board.owner` новой задачи —
-   шляпа роли, агент остаётся `scrum-worker`.
+3. **Brief.** Все `ready`-задачи (включая уже запланированные до
+   обновления) обязаны иметь `role` (slug из `references/roles.md`);
+   `skills` необязателен. Done/deferred/архивные задачи без `role` не ломают
+   `validate`; `board.owner` новой задачи — шляпа роли, агент остаётся
+   `scrum-worker`. Перед первым `crew-loop validate` после обновления
+   добавьте `role` в brief'ы готовых задач.
 4. **Вопросы.** Канонический артефакт — `.scrum/questions/NN.md`; worker
    пишет временный `question.md` только как сигнал. Рантайм удаляет его,
    сохраняет ссылку в `board.json` (`question`) и событии `question_asked`.
