@@ -68,7 +68,7 @@ test("size gate counts additions except exempt docs and task artifacts", () => {
   config.gates.maxPrAdditions = 10;
   const under = checkSize(
     [
-      { path: "src/a.ts", additions: 8, binary: false },
+      { path: "apps/web/src/a.ts", additions: 8, binary: false },
       { path: "docs/guide.md", additions: 100, binary: false },
       { path: ".scrum/sprints/01/tasks/01.1/evidence/x.txt", additions: 50, binary: false },
     ],
@@ -78,16 +78,16 @@ test("size gate counts additions except exempt docs and task artifacts", () => {
   assert.equal(under.details?.additions, 8);
   const over = checkSize(
     [
-      { path: "src/a.ts", additions: 8, binary: false },
-      { path: "src/b.ts", additions: 3, binary: false },
+      { path: "apps/web/src/a.ts", additions: 8, binary: false },
+      { path: "apps/web/src/b.ts", additions: 3, binary: false },
     ],
     config,
   );
   assert.equal(over.ok, false);
   assert.match(over.reasons[0] ?? "", /11 exceed limit 10/);
-  const binary = checkSize([{ path: "src/logo.png", additions: 0, binary: true }], config);
+  const binary = checkSize([{ path: "apps/web/src/logo.png", additions: 0, binary: true }], config);
   assert.equal(binary.ok, true);
-  assert.deepEqual(binary.details?.binaryFiles, ["src/logo.png"]);
+  assert.deepEqual(binary.details?.binaryFiles, ["apps/web/src/logo.png"]);
 });
 
 test("artifact gate requires non-empty report, handoff and evidence", () => {
