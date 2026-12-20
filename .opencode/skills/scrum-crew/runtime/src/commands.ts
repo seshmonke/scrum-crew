@@ -141,7 +141,6 @@ export async function validateProject(rootInput: string, forRun = false): Promis
       if (task.status !== "ready") continue;
       try {
         const briefPath = store.resolveBoardBrief(task);
-<<<<<<< HEAD
         const source = readFileSync(briefPath, "utf8");
         const meta = parseBrief(source, { requireRole: true });
         if (meta.task !== task.id || meta.sprint !== task.sprint) {
@@ -151,12 +150,6 @@ export async function validateProject(rootInput: string, forRun = false): Promis
         const preflight = preflightTask(root, task, meta, source, config);
         errors.push(...preflight.errors);
         warnings.push(...preflight.warnings);
-=======
-        const meta = parseBrief(readFileSync(briefPath, "utf8"), { requireRole: true });
-        if (meta.task !== task.id || meta.sprint !== task.sprint) {
-          errors.push(`task ${task.id}: brief mismatch`);
-        }
->>>>>>> origin/main
       } catch (error) {
         errors.push(`task ${task.id}: ${errorMessage(error)}`);
       }
@@ -384,12 +377,8 @@ function candidateTasks(root: string, sprint: number, requestedTask: string | un
     }
     try {
       const briefPath = store.resolveBoardBrief(task);
-<<<<<<< HEAD
       const source = readFileSync(briefPath, "utf8");
       const meta = parseBrief(source, { requireRole: true });
-=======
-      const meta = parseBrief(readFileSync(briefPath, "utf8"), { requireRole: true });
->>>>>>> origin/main
       if (meta.task !== task.id || meta.sprint !== sprint) {
         errors.push(`brief mismatch for task ${task.id}`);
         continue;
@@ -626,11 +615,7 @@ export async function commandAnswer(cwd: string, questionId: string, text: strin
     ? current.replace(marker, `${marker}\n\n${safeText}\n`)
     : `${current}\n\n## Ответ\n\n${safeText}\n`;
   atomicWriteFileSync(file, updated);
-<<<<<<< HEAD
-  run.pendingAnswer = { id: questionId, answered: true, answer: safeText };
-=======
   run.pendingAnswer = { id: canonicalId, answered: true, answer: safeText };
->>>>>>> origin/main
   run.resumeAfterQuestion = true;
   store.writeRunState(run);
   store.appendEvent({ run: id, task: run.taskId, type: "question_answered", data: { questionId: canonicalId, artifact: `.scrum/questions/${canonicalId}.md` } });
