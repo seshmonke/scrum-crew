@@ -93,7 +93,18 @@ export function defaultConfig(): LoopConfig {
     },
     gates: {
       maxPrAdditions: 1200,
-      sizeExemptPaths: ["docs/**", ".scrum/sprints/**"],
+      sizePolicy: {
+        include: ["apps/**", "packages/**", "scripts/**", "infra/**", "apps/api/drizzle/*.sql"],
+        exclude: [
+          "docs/**",
+          ".scrum/**",
+          "openspec/**",
+          "apps/api/drizzle/meta/**",
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock",
+        ],
+      },
       protectedPaths: [...DEFAULT_PROTECTED_PATHS],
       testPathPatterns: [
         "**/*.test.*",
@@ -145,11 +156,34 @@ export function mergeConfig(base: unknown, override: unknown, path = "config"): 
   return override;
 }
 
+function migrateLegacyConfig(raw: unknown): unknown {
+  if (!isRecord(raw) || !isRecord(raw.gates)) return raw;
+  if (!Object.hasOwn(raw.gates, "sizeExemptPaths")) return raw;
+  if (Object.hasOwn(raw.gates, "sizePolicy")) {
+    throw new Error("config.gates: use either legacy sizeExemptPaths or sizePolicy, not both");
+  }
+  const legacy = raw.gates.sizeExemptPaths;
+  if (!Array.isArray(legacy) || legacy.some((entry) => typeof entry !== "string")) {
+    throw new Error("config.gates.sizeExemptPaths: expected string array");
+  }
+  const { sizeExemptPaths: _legacy, ...rest } = raw.gates;
+  return {
+    ...raw,
+    gates: {
+      ...rest,
+      sizePolicy: {
+        include: [...defaultConfig().gates.sizePolicy.include],
+        exclude: [...(legacy as string[])],
+      },
+    },
+  };
+}
+
 export function loadConfig(root: string): LoopConfig {
   const path = join(root, CONFIG_RELATIVE_PATH);
   let raw: unknown;
   try {
-    raw = JSON.parse(readFileSync(path, "utf8"));
+    raw = migrateLegacyConfig(JSON.parse(readFileSync(path, "utf8")));
   } catch (error) {
     throw new Error(`cannot read ${CONFIG_RELATIVE_PATH}: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -252,8 +286,13 @@ export function validateConfig(config: LoopConfig, options: { requireVerify?: bo
   nonEmpty(config.openspec.binary, "openspec.binary");
 
   positiveInt(config.gates.maxPrAdditions, "gates.maxPrAdditions");
+  for (const key of ["include", "exclude"] as const) {
+    const values = config.gates.sizePolicy?.[key];
+    if (!Array.isArray(values) || values.length === 0 || values.some((value) => typeof value !== "string" || value === "")) {
+      push(`gates.sizePolicy.${key} must be a non-empty array of non-empty strings`);
+    }
+  }
   for (const [key, values] of Object.entries({
-    sizeExemptPaths: config.gates.sizeExemptPaths,
     protectedPaths: config.gates.protectedPaths,
     testPathPatterns: config.gates.testPathPatterns,
   })) {

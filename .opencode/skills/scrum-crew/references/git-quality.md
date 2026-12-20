@@ -27,8 +27,14 @@ worktree — в архиве `legacy/0.7.0/`, активным агентом н
   review, что проверено, как откатить. Описание формирует рантайм.
 - Doc change: правка host-файла или `No doc change: <причина>`; drift-чек —
   `references/openspec.md`.
-- Лимит размера PR задаётся `gates.maxPrAdditions` (по умолчанию 1200
-  добавленных строк без docs/evidence).
+- Лимит размера PR задаётся `gates.maxPrAdditions` (по умолчанию 1200) и
+  манифестом `gates.sizePolicy` include/exclude: считаются additions
+  production-кода и тестов из `apps/**`, `packages/**`, `scripts/**`,
+  `infra/**` и `apps/api/drizzle/*.sql`. `docs/**`, `.scrum/**`,
+  `openspec/**`, `apps/api/drizzle/meta/**` и lockfiles в лимит не входят;
+  файлы вне include тоже не считаются. Проект может сузить/расширить
+  манифест и лимит в `.scrum/loop.json` (например, 1000 ± 200 в правилах
+  проекта).
 - Автор не ревьюит себя; ревьюер — другая роль/модель.
 - Ревью смотрит intent (AC, спека), не только диф; читает durable-
   артефакты, а не логи.

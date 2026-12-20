@@ -122,13 +122,21 @@ Force push не используется: локальная ветка rebase-�
 
 | Ключ | Тип | Дефолт | Значение |
 |---|---|---|---|
-| `gates.maxPrAdditions` | integer > 0 | `1200` | максимум добавленных строк без учёта exempt-путей |
-| `gates.sizeExemptPaths` | string[] | `["docs/**", ".scrum/sprints/**"]` | glob-пути, не входящие в лимит размера |
+| `gates.maxPrAdditions` | integer > 0 | `1200` | максимум добавленных строк code+tests по манифесту `sizePolicy` |
+| `gates.sizePolicy.include` | string[] | `["apps/**", "packages/**", "scripts/**", "infra/**", "apps/api/drizzle/*.sql"]` | glob-пути production-кода и тестов, входящие в лимит |
+| `gates.sizePolicy.exclude` | string[] | `["docs/**", ".scrum/**", "openspec/**", "apps/api/drizzle/meta/**", "**/pnpm-lock.yaml", "**/package-lock.json", "**/yarn.lock"]` | glob-пути, не входящие в лимит: docs, evidence, openspec, generated drizzle snapshots, lockfiles |
 | `gates.protectedPaths` | string[] | см. ниже | glob-пути, запрещённые в diff задачи |
 | `gates.testPathPatterns` | string[] | `["**/*.test.*", "**/*.spec.*", "test/**", "tests/**", "**/__tests__/**"]` | как определять тестовые файлы в diff |
 | `gates.redEvidenceTiers` | Tier[] | `["T1", "T2"]` | для каких Tier обязательны тесты и RED-проба |
 | `gates.securityReviewTiers` | Tier[] | `["T2"]` | для каких Tier обязателен security-reviewer |
 | `gates.redProbeExpectedPattern` | string \| null | `null` | regex, который должен встретиться в выводе упавшей RED-пробы |
+
+Политика размера — один манифест `sizePolicy` (include + exclude): файл
+считается code+tests, только если совпал с `include` и не совпал с
+`exclude`. `openspec/**`, docs, evidence `.scrum/**`, generated drizzle
+snapshots и lockfiles в лимит не входят. Старый ключ `sizeExemptPaths`
+принимается только при загрузке как миграция в `sizePolicy.exclude`;
+новые конфиги должны использовать `sizePolicy`.
 
 Дефолтные `protectedPaths`:
 
