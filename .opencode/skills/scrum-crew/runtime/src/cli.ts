@@ -2,6 +2,7 @@
 import {
   commandAnswer,
   commandApprove,
+  commandCheckUpgrade,
   commandClose,
   commandInit,
   commandResume,
@@ -20,6 +21,7 @@ const HELP = `crew-loop ${VERSION} — deterministic control loop for scrum-crew
 Usage:
   crew-loop init [--force]
   crew-loop validate
+  crew-loop check-upgrade [--golden FILE]
   crew-loop close --sprint N [--dry-run]
   crew-loop run --sprint N [--task ID] [--max-tasks K] [--dry-run]
   crew-loop status [--json]
@@ -82,6 +84,21 @@ async function main(): Promise<number> {
     case "validate": {
       if (rest.length > 0) return failUsage(`unknown validate argument: ${rest[0]}`);
       return commandValidate(cwd);
+    }
+    case "check-upgrade": {
+      let golden: string | undefined;
+      for (let i = 0; i < rest.length; ) {
+        const arg = rest[i] ?? "";
+        if (arg === "--golden" || arg.startsWith("--golden=")) {
+          const parsed = takeValue(rest, i, "--golden");
+          if (parsed.error) return failUsage(parsed.error);
+          golden = parsed.value;
+          i = parsed.next;
+        } else {
+          return failUsage(`unknown check-upgrade argument: ${arg}`);
+        }
+      }
+      return commandCheckUpgrade(cwd, golden);
     }
     case "close": {
       let sprint: number | undefined;

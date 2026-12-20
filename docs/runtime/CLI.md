@@ -70,6 +70,19 @@ crew-loop validate
 
 Exit 0 при успехе, 3 при ошибках.
 
+## `check-upgrade`
+
+```bash
+crew-loop check-upgrade [--golden .scrum/upgrade-golden.json]
+```
+
+Проверяет golden-ожидания проектных блоков после установки новой версии
+скилла: для каждого `file` из `.scrum/upgrade-golden.json` все строки
+`contains` присутствуют, а `notContains` отсутствуют. Пути только
+относительные внутри репозитория. Exit 0 при успехе, 3 если файл или блок
+потерян/невалиден. Подробности — `references/upgrade.md` §5.1.
+
+
 ## `close`
 
 ```bash
