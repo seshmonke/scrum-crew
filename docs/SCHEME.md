@@ -105,10 +105,10 @@ sequenceDiagram
 | Гейт | Что проверяется |
 |---|---|
 | Init | Goal, сценарий, метрика, non-goals; `verify`; preview; `crew-loop validate` |
-| Planning | DoR, change/`No spec change`, Tier, brief frontmatter, board `ready`, `openspec validate --strict`, `crew-loop --dry-run` |
-| Build | `crew-loop`: owns, protected, артефакты, RED-evidence, verify, review APPROVE, T2 security |
-| Review | Done на preview, ATDD, drift, trace синхронизирован из board/events/reviews, ACCEPT/REJECT |
-| Close | `verify`, `openspec validate --all --strict`, archive, trace полон, README → `CLOSED/done` |
+| Planning | DoR, change/`No spec change`, Tier, brief frontmatter с `role`, board `ready`, `openspec validate --strict`, preflight (`owns:`/protectedPaths, поля контракта/residual PBI, потребители shared, time-dependent тесты), `crew-loop --dry-run` |
+| Build | `crew-loop`: owns, protected, артефакты, публичные правила/санитизация, размер по `gates.sizePolicy`, RED-evidence, verify, review APPROVE, T2 security, checks (`ci_pending`/`ci_red`) |
+| Review | Done на preview, ATDD, drift, trace синхронизирован из board/events/reviews, ACCEPT/REJECT; офис без run показывает planning/READY |
+| Close | `crew-loop close --sprint N --dry-run`: done-задачи, `task_done` = board, review/APPROVE (+ security для T2), residual PBI для `[ ]` в `tasks.md`, живые ссылки, trace; затем `verify`, `openspec validate --all --strict`, archive, README → `CLOSED/done` |
 
 Гейт — команда + exit code + evidence. «Зелёно» без вывода не принимается.
 
