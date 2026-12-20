@@ -8,23 +8,18 @@
 
 ```bash
 cd .opencode/skills/scrum-crew/runtime
+npm ci                 # devDependencies по package-lock.json
 node --test test/
-npm install            # только devDependencies: typescript, @types/node
 npm run typecheck      # tsc --noEmit
 npm run test:coverage
 ```
 
-`test:coverage` включает строковое покрытие ядра:
-
-- `src/config.ts`
-- `src/gates.ts`
-- `src/machine.ts`
-- `src/frontmatter.ts`
-- `src/schemas.ts`
-
-Порог — 80% строк (`--test-coverage-lines=80`). Текущее покрытие ядра выше
-90% строк. CI-репозитория скилла (`.github/workflows/ci.yml`) запускает
-`npm run typecheck`, `node --test test/` и `npm run test:coverage` на Node 26.
+`test:coverage` включает все `src/**/*.ts`, а не отдельный список файлов.
+Пороги — строки 87%, ветви 72%, функции 89% (базовый замер v0.12: 87,47 /
+72,49 / 89,72). CI-репозитория скилла (`.github/workflows/ci.yml`) запускает
+`npm ci`, typecheck, тесты, coverage по всему рантайму, `check-public` и
+smoke установщика/документации на Ubuntu и macOS; действия прибиты к
+полным SHA, токен имеет только `contents: read`.
 
 Node 26 исполняет `.ts` нативно, поэтому сборка не нужна. `tsconfig.json`
 используется только для редактора и `tsc --noEmit`.

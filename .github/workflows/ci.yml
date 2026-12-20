@@ -15,17 +15,23 @@ concurrency:
 
 jobs:
   runtime:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26
 
       - name: Install runtime dev dependencies
         working-directory: .opencode/skills/scrum-crew/runtime
-        run: npm install --no-audit --no-fund --no-package-lock
+        run: npm ci --no-audit --no-fund
 
       - name: Typecheck runtime
         working-directory: .opencode/skills/scrum-crew/runtime
@@ -35,6 +41,13 @@ jobs:
         working-directory: .opencode/skills/scrum-crew/runtime
         run: node --test test/
 
-      - name: Coverage core
+      - name: Coverage runtime
         working-directory: .opencode/skills/scrum-crew/runtime
         run: npm run test:coverage
+
+      - name: Public repo check
+        run: node .opencode/skills/scrum-crew/scripts/check-public.mjs
+
+      - name: Installer and docs smoke
+        working-directory: .opencode/skills/scrum-crew/runtime
+        run: node --test test/install.test.ts test/docs-contract.test.ts

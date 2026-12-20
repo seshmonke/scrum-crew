@@ -12,7 +12,7 @@
   },
   "scripts": {
     "test": "node --test test/",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include='src/config.ts' --test-coverage-include='src/gates.ts' --test-coverage-include='src/machine.ts' --test-coverage-include='src/frontmatter.ts' --test-coverage-include='src/schemas.ts' --test-coverage-lines=80 test/",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include='src/**/*.ts' --test-coverage-lines=87 --test-coverage-branches=72 --test-coverage-functions=89 test/",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
