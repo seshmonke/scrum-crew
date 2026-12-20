@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Install runtime dev dependencies
+        working-directory: .opencode/skills/scrum-crew/runtime
+        run: npm install --no-audit --no-fund --no-package-lock
+
+      - name: Typecheck runtime
+        working-directory: .opencode/skills/scrum-crew/runtime
+        run: npm run typecheck
+
+      - name: Test runtime
+        working-directory: .opencode/skills/scrum-crew/runtime
+        run: node --test test/
+
+      - name: Coverage core
+        working-directory: .opencode/skills/scrum-crew/runtime
+        run: npm run test:coverage

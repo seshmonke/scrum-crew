@@ -11,7 +11,7 @@ import {
   writeFileSync,
   writeSync,
 } from "node:fs";
-import os from "node:os";
+import os, { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type {
   BoardFile,
@@ -35,6 +35,7 @@ import {
   validateStateValue,
 } from "./schemas.ts";
 import { atomicWriteFileSync, atomicWriteJsonSync, ensureDir, nowIso, padSprint, readJsonFile, toPosix } from "./util.ts";
+import { sanitizeLocalPaths } from "./public-rules.ts";
 
 export const ACTIVE_TASK_STATUSES = new Set([
   "claimed",
@@ -211,13 +212,23 @@ export class Store {
   appendEvent(event: Omit<EventRecord, "ts" | "actor"> & { ts?: string }): EventRecord {
     ensureDir(dirname(this.eventsPath));
     this.repairEventsTail();
+    const sanitizeValue = (value: unknown): unknown => {
+      if (typeof value === "string") return sanitizeLocalPaths(value, [this.root, tmpdir()]);
+      if (Array.isArray(value)) return value.map((entry) => sanitizeValue(entry));
+      if (typeof value === "object" && value !== null) {
+        return Object.fromEntries(
+          Object.entries(value as Record<string, unknown>).map(([key, entry]) => [key, sanitizeValue(entry)]),
+        );
+      }
+      return value;
+    };
     const record: EventRecord = {
       ts: event.ts ?? nowIso(),
       run: event.run,
       task: event.task,
       type: event.type,
       actor: "runtime",
-      data: event.data,
+      data: sanitizeValue(event.data) as Record<string, unknown>,
     };
     const fd = openSync(this.eventsPath, "a", 0o644);
     try {
