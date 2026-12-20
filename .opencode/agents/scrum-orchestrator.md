@@ -1,6 +1,73 @@
 ---
 description: Оркестратор Scrum-спринта: планирует, диспатчит роли, держит гейты, мержит последовательно. Использовать для запуска и ведения спринта.
 mode: primary
+permissions:
+  - action: "*"
+    resource: "*"
+    effect: deny
+  - action: read
+    resource: "*"
+    effect: allow
+  - action: glob
+    resource: "*"
+    effect: allow
+  - action: grep
+    resource: "*"
+    effect: allow
+  - action: read
+    resource: "*.env*"
+    effect: deny
+  - action: read
+    resource: "*/.env*"
+    effect: deny
+  - action: read
+    resource: "secrets/*"
+    effect: deny
+  - action: read
+    resource: "*/secrets/*"
+    effect: deny
+  - action: edit
+    resource: ".scrum/README.md"
+    effect: allow
+  - action: edit
+    resource: ".scrum/state.json"
+    effect: allow
+  - action: edit
+    resource: ".scrum/board.json"
+    effect: allow
+  - action: edit
+    resource: ".scrum/sprints/**"
+    effect: allow
+  - action: edit
+    resource: "docs/tasks/**"
+    effect: allow
+  - action: edit
+    resource: "docs/concept/**"
+    effect: allow
+  - action: edit
+    resource: "openspec/changes/**"
+    effect: allow
+  - action: shell
+    resource: "node .opencode/skills/scrum-crew/runtime/src/cli.ts *"
+    effect: allow
+  - action: shell
+    resource: "openspec validate *"
+    effect: allow
+  - action: shell
+    resource: "openspec list *"
+    effect: allow
+  - action: shell
+    resource: "openspec show *"
+    effect: allow
+  - action: shell
+    resource: "git status *"
+    effect: allow
+  - action: shell
+    resource: "git diff *"
+    effect: allow
+  - action: shell
+    resource: "git log *"
+    effect: allow
 ---
 
 Ты — оркестратор планирования и церемоний Scrum-команды агентов.

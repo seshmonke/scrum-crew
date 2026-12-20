@@ -10,11 +10,23 @@ export interface GitResult {
 }
 
 const IDENTITY = ["-c", "user.name=crew-loop", "-c", "user.email=crew-loop@localhost"];
+const HARDENING = ["-c", "core.fsmonitor=false", "-c", "safe.bareRepository=explicit"];
+
+function hardenedArgs(args: string[]): string[] {
+  const out = [...args];
+  let index = 0;
+  while (index < out.length && out[index] === "-c") index += 2;
+  const subcommand = out[index];
+  if (subcommand === "diff" || subcommand === "log" || subcommand === "show") {
+    out.splice(index + 1, 0, "--no-ext-diff", "--no-textconv");
+  }
+  return [...HARDENING, ...out];
+}
 
 export async function git(cwd: string, args: string[], allowFailure = false, timeoutMs = 120_000): Promise<GitResult> {
   const result = await runProcess({
     command: "git",
-    args,
+    args: hardenedArgs(args),
     cwd,
     timeoutMs,
     env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
@@ -248,7 +260,7 @@ export async function applyPatch(cwd: string, patch: string): Promise<void> {
   if (patch.trim() === "") return;
   const result = await runProcess({
     command: "git",
-    args: ["apply", "--whitespace=nowarn", "-"],
+    args: [...HARDENING, "apply", "--whitespace=nowarn", "-"],
     cwd,
     stdinText: patch,
     timeoutMs: 60_000,

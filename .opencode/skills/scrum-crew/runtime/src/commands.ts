@@ -16,6 +16,7 @@ import {
   gitTopLevel,
 } from "./git.ts";
 import type { BoardTask, LoopConfig, RunState } from "./types.ts";
+import { parseFrontmatter } from "./frontmatter.ts";
 import { parseBrief } from "./schemas.ts";
 import { sanitizeLocalPaths } from "./public-rules.ts";
 import { preflightTask } from "./preflight.ts";
@@ -91,6 +92,59 @@ function permissionEffect(
     effect = rule.effect ?? "ask";
   }
   return effect;
+}
+
+interface PermissionRule {
+  action: string;
+  resource: string;
+  effect: string;
+}
+
+function parseAgentPermissions(path: string): { mode: string | null; rules: PermissionRule[] } {
+  const { data } = parseFrontmatter(readFileSync(path, "utf8"));
+  const mode = typeof data.mode === "string" ? data.mode : null;
+  const raw = data.permissions;
+  if (!Array.isArray(raw)) throw new Error("permissions must be a list");
+  const rules = raw.map((entry, index) => {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      throw new Error(`permissions[${index}] must be an object`);
+    }
+    const record = entry as Record<string, unknown>;
+    const action = record.action;
+    const resource = record.resource;
+    const effect = record.effect;
+    if (typeof action !== "string" || typeof resource !== "string" || !["allow", "ask", "deny"].includes(String(effect))) {
+      throw new Error(`permissions[${index}] must have string action/resource and effect allow|ask|deny`);
+    }
+    return { action, resource, effect: String(effect) };
+  });
+  return { mode, rules };
+}
+
+function orchestratorPermissionErrors(rules: PermissionRule[]): string[] {
+  const errors: string[] = [];
+  const expect = (action: string, resource: string, effect: string, label: string): void => {
+    const actual = permissionEffect(rules, action, resource);
+    if (actual !== effect) {
+      errors.push(`permissions: ${label} (${action} ${resource}) must resolve to ${effect}, got ${actual}`);
+    }
+  };
+  expect("edit", ".scrum/state.json", "allow", "ceremony state edit");
+  expect("edit", ".scrum/sprints/01/sprint.md", "allow", "sprint planning edit");
+  expect("edit", "docs/tasks/backlog.md", "allow", "backlog edit");
+  expect("edit", ".scrum/loop.json", "deny", "runtime config edit");
+  expect("edit", ".opencode/agents/scrum-worker.md", "deny", "agent config edit");
+  expect("edit", ".opencode/skills/scrum-crew/SKILL.md", "deny", "skill edit");
+  expect("edit", "openspec/specs/foo/spec.md", "deny", "spec edit");
+  expect("shell", "node .opencode/skills/scrum-crew/runtime/src/cli.ts validate", "allow", "crew-loop command");
+  expect("shell", "git status --short", "allow", "read-only git status");
+  expect("shell", "git push origin main", "deny", "git push");
+  expect("shell", "gh pr merge 1", "deny", "gh pr merge");
+  expect("shell", "rm -rf /", "deny", "arbitrary shell");
+  expect("read", "src/app.ts", "allow", "project read");
+  expect("read", ".env", "deny", "env secret read");
+  expect("external_directory", "/outside-workspace/*", "deny", "external directory");
+  return errors;
 }
 
 export interface ValidationResult {
@@ -179,6 +233,23 @@ export async function validateProject(rootInput: string, forRun = false): Promis
       errors.push(`agent file not found: .opencode/agents/${agent}.md`);
     }
   }
+  const orchestratorPath = join(root, ".opencode/agents/scrum-orchestrator.md");
+  if (config.agent.adapter === "opencode" && !existsSync(orchestratorPath)) {
+    errors.push("agent file not found: .opencode/agents/scrum-orchestrator.md");
+  }
+  if (existsSync(orchestratorPath)) {
+    try {
+      const { mode, rules } = parseAgentPermissions(orchestratorPath);
+      if (!["primary", "all"].includes(mode ?? "")) {
+        errors.push("scrum-orchestrator: mode must be primary or all");
+      }
+      for (const error of orchestratorPermissionErrors(rules)) {
+        errors.push(`scrum-orchestrator: ${error}`);
+      }
+    } catch (error) {
+      errors.push(`scrum-orchestrator: invalid agent file: ${errorMessage(error)}`);
+    }
+  }
   if (config.git.remote) {
     if (!(await remoteExists(root, config.git.remote))) {
       errors.push(`git remote not found: ${config.git.remote}`);
@@ -248,6 +319,22 @@ export async function validateProject(rootInput: string, forRun = false): Promis
               if (permissionEffect(rules, "shell", "rm -rf /") !== "deny") {
                 errors.push(`agent ${agent}: arbitrary shell must resolve to deny`);
               }
+            }
+          }
+          const orchestrator = loaded.find((entry) => entry.id === "scrum-orchestrator");
+          if (!orchestrator) {
+            errors.push("opencode agent is not loaded: scrum-orchestrator");
+          } else {
+            if (!["primary", "all"].includes(orchestrator.mode ?? "")) {
+              errors.push(`agent scrum-orchestrator has mode ${orchestrator.mode ?? "unknown"}; primary or all is required`);
+            }
+            const orchestratorRules: PermissionRule[] = (orchestrator.permissions ?? []).map((rule) => ({
+              action: rule.action ?? "",
+              resource: rule.resource ?? "",
+              effect: rule.effect ?? "",
+            }));
+            for (const error of orchestratorPermissionErrors(orchestratorRules)) {
+              errors.push(`agent scrum-orchestrator: ${error}`);
             }
           }
         } catch (error) {

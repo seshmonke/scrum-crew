@@ -89,6 +89,20 @@ Reviewer и security-reviewer работают в свежих сессиях. �
 `reviewer` в frontmatter, номер раунда, `task`, `pr` и структуру `blocking`.
 Невалидный артефакт останавливает ран.
 
+`scrum-orchestrator` ограничен явным allowlist: он читает проект, пишет
+только файлы планирования и церемоний (`.scrum/README.md`,
+`state.json`, `board.json`, `sprints/**`, `docs/tasks/**`,
+`docs/concept/**`, `openspec/changes/**`) и запускает только разрешённые
+команды `crew-loop`/`openspec`/read-only `git`. Правка `.scrum/loop.json`,
+`.opencode/agents/**`, `.opencode/skills/**` и `openspec/specs/**`
+запрещена. `validate` проверяет эффективные правила orchestrator, даже если
+файл агента подменён на allow-all.
+
+Служебные git-вызовы рантайма выполняются с `core.fsmonitor=false`,
+`safe.bareRepository=explicit`; для `diff`/`log`/`show` добавляются
+`--no-ext-diff --no-textconv`, чтобы конфигурация репозитория не запускала
+внешние программы при проверках.
+
 ## Секреты и публичный репозиторий
 
 - `.env*`, `**/*.pem`, `**/id_rsa` входят в защищённые пути по умолчанию.
