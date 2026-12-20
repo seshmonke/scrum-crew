@@ -18,6 +18,15 @@ export interface CheckSummary {
   detail: string;
 }
 
+function normalizeCheckBucket(value: string | undefined): string {
+  const normalized = (value ?? "").trim().toLowerCase();
+  if (["pass", "success"].includes(normalized)) return "pass";
+  if (["skipping", "skip", "neutral", "stale"].includes(normalized)) return "skipping";
+  if (["fail", "failure", "error", "timed_out"].includes(normalized)) return "fail";
+  if (["cancel", "cancelled", "canceled", "action_required"].includes(normalized)) return "cancel";
+  return "pending";
+}
+
 export class GitHubClient {
   readonly binary: string;
   readonly cwd: string;
@@ -77,8 +86,14 @@ export class GitHubClient {
     }
   }
 
-  async createPr(input: { base: string; head: string; title: string; bodyFile: string }): Promise<number> {
-    const result = await this.gh([
+  async createPr(input: {
+    base: string;
+    head: string;
+    title: string;
+    bodyFile: string;
+    labels?: string[];
+  }): Promise<number> {
+    const args = [
       "pr",
       "create",
       "--base",
@@ -89,7 +104,11 @@ export class GitHubClient {
       input.title,
       "--body-file",
       input.bodyFile,
-    ]);
+    ];
+    for (const label of input.labels ?? []) {
+      args.push("--label", label);
+    }
+    const result = await this.gh(args);
     const url = result.stdout.trim().split(/\s+/).find((part) => part.includes("/pull/"));
     if (url) {
       const match = /\/pull\/(\d+)/.exec(url);
@@ -116,13 +135,14 @@ export class GitHubClient {
     const buckets: Record<string, string> = {};
     let parsed: { bucket?: string; state?: string; name?: string }[] | null = null;
     try {
-      parsed = JSON.parse(result.stdout) as { bucket?: string; state?: string; name?: string }[];
+      const value = JSON.parse(result.stdout) as unknown;
+      parsed = Array.isArray(value) ? (value as { bucket?: string; state?: string; name?: string }[]) : null;
     } catch {
       parsed = null;
     }
     if (parsed) {
       for (const check of parsed) {
-        if (check.name) buckets[check.name] = check.bucket ?? check.state ?? "unknown";
+        if (check.name) buckets[check.name] = normalizeCheckBucket(check.bucket ?? check.state);
       }
     }
     const values = Object.values(buckets);
@@ -138,10 +158,10 @@ export class GitHubClient {
         detail,
       };
     }
-    if (result.exitCode === 8) {
-      return { ok: false, pending: true, failed: false, buckets, detail };
-    }
-    return { ok: false, pending: false, failed: true, buckets, detail };
+    // Empty/unparseable/transient output means checks are not registered yet
+    // or GitHub API is temporarily unavailable. It must be retried as pending,
+    // never classified as ci_red.
+    return { ok: false, pending: true, failed: false, buckets, detail };
   }
 
   async waitChecks(number: number, timeoutMinutes: number, pollSeconds: number): Promise<CheckSummary> {

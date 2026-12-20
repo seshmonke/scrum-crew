@@ -26,7 +26,8 @@
 | `pause.reason: human_gate` | проверить задачу, закрыть gate `crew-loop approve <task>` |
 | `pause.reason: attempts` | разобрать `evidence/verify-*.txt` и review; увеличить лимит или перепланировать задачу |
 | `pause.reason: review_rounds` | разобрать review-артефакты; перепланировать или эскалировать владельцу |
-| `pause.reason: ci_red` | разобрать checks; после исправления — новый `crew-loop run`/`resume` |
+| `pause.reason: ci_red` | разобрать checks; после исправления — `crew-loop resume` (выдаёт дополнительный цикл) |
+| `pause.reason: ci_pending` | checks пусты или ещё выполняются; дождаться и выполнить `crew-loop resume`, это не красный CI |
 | `pause.reason: budget` | проверить `budget.json`; увеличить лимит или закрыть ран |
 | `status: stopped` | удалить `.scrum/STOP` при аварийной остановке; `crew-loop resume` |
 | `status: escalated` | прочитать `lastError` и логи `.scrum/runs/<id>/`; исправить причину, вернуть задачу в `ready`, запустить новый ран |
