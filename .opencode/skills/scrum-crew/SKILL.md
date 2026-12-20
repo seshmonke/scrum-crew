@@ -54,8 +54,10 @@ description: "Проводит Init, планирование и церемон�
 
 ```bash
 node .opencode/skills/scrum-crew/runtime/src/cli.ts validate
+node .opencode/skills/scrum-crew/runtime/src/cli.ts close --sprint N --dry-run
 node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint N --dry-run
 node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint N
+node .opencode/skills/scrum-crew/runtime/src/cli.ts check-upgrade
 ```
 
 - Рантайм сам выбирает задачи, создаёт worktree, запускает worker и
@@ -111,7 +113,9 @@ node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint N
 6. В `board.json` задачи получают `status: "ready"`, `sprint`, `brief`,
    `depends_on`.
 7. Проверка: `openspec validate`, `crew-loop validate`,
-   `crew-loop run --sprint N --dry-run`.
+   `crew-loop run --sprint N --dry-run`. Preflight ловит пересечение
+   `owns:`/`protectedPaths`, контрактные поля без shared/API-схемы (нужен
+   residual PBI с owner/сроком) и time-dependent тесты.
 
 Направление пусто — стоп и вопрос владельцу. Продукт, стек и состав
 спринта не выдумывать.
@@ -140,7 +144,9 @@ worktree вручную. После завершения run артефакты 
   `board.json`, `events.jsonl` и review-артефактами. Шаблон —
   `assets/review.md`, путь — `.scrum/sprints/NN/review.md`.
 - **Ретро:** 3 что сработало, 3 что мешало, 1–2 действия с owner и сроком.
-- **Закрытие:** задачи `[x]`, `verify`, `openspec validate --all --strict`,
+- **Закрытие:** `crew-loop close --sprint N --dry-run` (done-задачи,
+  `task_done` = board, residual PBI для `[ ]` в `tasks.md`, ссылки и
+  trace), задачи `[x]`, `verify`, `openspec validate --all --strict`,
   архив changes, trace полон, долг/postmortem закрыты. Вне активного run
   SM переводит `state.json` в `CLOSED`, обновляет карту входа и
   `sprint.md`; следующий спринт — только по команде.
@@ -185,7 +191,9 @@ worktree вручную. После завершения run артефакты 
 - **Обновление скилла:** `references/upgrade.md`; только между спринтами,
   по команде владельца, отдельным PR. Версия —
   `.opencode/skills/scrum-crew/VERSION`; установка — установщиком без
-  `--with-scaffold`. Migration notes — в `CHANGELOG.md` и
+  `--with-scaffold`. После установки — diff всего `.opencode` с backup,
+  восстановление проектных блоков и `crew-loop check-upgrade` по
+  `.scrum/upgrade-golden.json`. Migration notes — в `CHANGELOG.md` и
   `docs/runtime/MIGRATION.md`.
 
 ## Куда писать
@@ -198,7 +206,7 @@ worktree вручную. После завершения run артефакты 
 | Отчёт, handoff, evidence | `.scrum/sprints/NN/tasks/<id>/` | worker |
 | Review задачи | `.scrum/reviews/NN-<task>-r<n>.md` | reviewer |
 | Security review | `.scrum/reviews/NN-<task>-security-r<n>.md` | security-reviewer |
-| Вопрос | `.scrum/questions/NN.md` | рантайм по сигналу worker |
+| Вопрос | `.scrum/questions/NN.md` (сигнал — временный `question.md` в task-папке) | рантайм по сигналу worker |
 | Human approval | `.scrum/approvals/<task>.json` | `crew-loop approve` |
 | Дейлик, обзор, ретро | `.scrum/sprints/NN/daily.md`, `review.md`, `retro.md` | SM |
 | Состояние, доска, события, бюджет | `.scrum/state.json`, `board.json`, `events.jsonl`, `budget.json` | рантайм во время run; state/board планировщик до run |

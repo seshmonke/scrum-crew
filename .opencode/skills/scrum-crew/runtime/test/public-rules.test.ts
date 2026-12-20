@@ -2,9 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
 import { findPublicViolations, isForbiddenPublicPath, sanitizeLocalPaths } from "../src/public-rules.ts";
 import { sanitizeArtifacts } from "../src/gates.ts";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const skillRoot = resolve(here, "../..");
 
 function labels(text: string): string[] {
   return findPublicViolations(text).map((violation) => violation.label);
@@ -111,4 +116,21 @@ test("artifact sanitizer rewrites report, handoff, question and evidence but not
   assert.equal(readFileSync(join(dir, "brief.md"), "utf8"), "prose `/tmp` and <tmp>/x stay\n");
   assert.equal(readFileSync(join(dir, "evidence", "verify.txt"), "utf8"), "cwd: <path>/x\n");
   assert.equal(readFileSync(join(dir, "binary.bin"), "utf8"), `abc\0${homeRoot}`);
+});
+
+test("skill public-check script scans tracked files using shared rules", () => {
+  const repo = mkdtempSync(join(tmpdir(), "crew-loop-public-script-"));
+  writeFileSync(join(repo, "ok.txt"), "demo@example.com allowed\n");
+  writeFileSync(join(repo, "bad.txt"), `phone ${["+7", "999", "000", "00", "01"].join("")}\n`);
+  assert.equal(spawnSync("git", ["init", "-b", "main"], { cwd: repo }).status, 0);
+  assert.equal(spawnSync("git", ["add", "-A"], { cwd: repo }).status, 0);
+  const script = join(skillRoot, "scripts/check-public.mjs");
+  const failed = spawnSync(process.execPath, [script], { cwd: repo, encoding: "utf8" });
+  assert.equal(failed.status, 1, failed.stderr + failed.stdout);
+  assert.match(failed.stderr, /bad\.txt:1: real-looking phone/);
+  writeFileSync(join(repo, "bad.txt"), "clean\n");
+  assert.equal(spawnSync("git", ["add", "-A"], { cwd: repo }).status, 0);
+  const passed = spawnSync(process.execPath, [script], { cwd: repo, encoding: "utf8" });
+  assert.equal(passed.status, 0, passed.stderr + passed.stdout);
+  assert.match(passed.stdout, /no secrets\/PII patterns found/);
 });

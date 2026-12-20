@@ -5,8 +5,13 @@
 ```text
 .opencode/skills/scrum-crew/runtime/
   src/cli.ts          разбор аргументов и exit codes
-  src/commands.ts     init, validate, run, resume, status, stop, answer, approve, ui
+  src/commands.ts     init, validate, close, check-upgrade, run, resume, status, stop, answer, approve, ui
   src/config.ts       дефолты, merge, проверка loop.json
+  src/public-rules.ts единые правила check:public и санитизация
+  src/roles.ts        каталог ролей и карточка роли для prompt
+  src/preflight.ts    preflight планирования: owns, контракты, даты
+  src/close.ts        валидатор закрытия и канонический trace
+  src/upgrade.ts      golden-проверка проектных блоков
   src/schemas.ts      state, board, budget, events, brief, review
   src/frontmatter.ts  строгий парсер YAML-подмножества
   src/store.ts        пути, атомарные записи, lock, карта, события

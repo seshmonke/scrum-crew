@@ -4,7 +4,7 @@
 Одна команда, 15 ролей, спринт 4–8 часов, OpenSpec для поведения,
 монорепозиторий, последовательный merge train.
 
-Статус: **v0.10.0**. Продукт и стек не входят — они определяются на стадии
+Статус: **v0.11.0**. Продукт и стек не входят — они определяются на стадии
 Init в каждом проекте. Сборку задач исполняет `crew-loop`; ручной
 LLM-оркестратор архивный (`legacy/0.7.0`).
 
@@ -199,6 +199,9 @@ node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint 1
 В OpenCode: команда «обнови скилл» → режим Upgrade. Подробная процедура —
 `.opencode/skills/scrum-crew/references/upgrade.md`; migration notes
 v0.4.0 → v0.5.0 — в `CHANGELOG.md` и разделе 9.1 `upgrade.md`.
+v0.11.0 — публичные правила и санитизация, роль в brief, preflight,
+close-валидатор, planning в офисе без run, политика размера PR, pause/resume
+без wall-clock, golden-проверка upgrade; migration — `docs/runtime/MIGRATION.md`.
 v0.10.0 — вкладка «Хронология» в `crew-loop ui`, история запусков и
 `/api/history`; migration не требуется.
 v0.9.0 — локальный офис `crew-loop ui` и потоковые логи шагов; migration
@@ -214,6 +217,18 @@ v0.6.0 — роль Copywriter и анти-слоп-гейт.
 копирует скилл и агентов, но не трогает `.scrum/`, `openspec/`, `docs/`
 и код проекта. После обновления удалите старые папки скилла и обновите
 `opencode.json`, если в нём были старые skill-id.
+
+### Обновление до v0.11.0
+
+1. Сделайте backup `.opencode` и golden-файл `.scrum/upgrade-golden.json`
+   для проектных блоков (см. `references/upgrade.md` §5.1).
+2. Установите `v0.11.0` установщиком без `--with-scaffold`.
+3. Сравните весь `.opencode` с backup, восстановите проектные блоки и
+   выполните `node .opencode/skills/scrum-crew/runtime/src/cli.ts check-upgrade`.
+4. Для ready-задач добавьте `role` в brief; `gates.sizeExemptPaths` в
+   `.scrum/loop.json` можно заменить на `gates.sizePolicy` (старый ключ
+   мигрируется при загрузке).
+Подробности — `CHANGELOG.md` и `docs/runtime/MIGRATION.md`.
 
 ### Обновление до v0.10.0
 

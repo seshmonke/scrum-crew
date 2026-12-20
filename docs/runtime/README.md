@@ -128,24 +128,36 @@ crew-loop ui
    агентов, OpenCode, OpenSpec и `gh`.
 2. `run` захватит `.scrum/locks/run.lock`, создаст
    `.scrum/runs/<run-id>/run.json` и выберет первую готовую задачу.
-3. Рантайм создаст worktree, запустит worker, затем сам выполнит гейты:
-   diff, `owns:`, защищённые пути, артефакты, размер, RED-пробу и `verify`.
+3. Рантайм создаст worktree, запустит worker с карточкой роли из brief,
+   затем сам выполнит гейты: diff, `owns:`, защищённые пути, артефакты,
+   публичные правила, размер по `gates.sizePolicy`, RED-пробу и `verify`.
+   Вывод и артефакты санитизируются до commit/PR.
 4. Reviewer в свежей сессии запишет review-артефакт с YAML frontmatter.
 5. При `REQUEST_CHANGES` задача вернётся worker'у; при `APPROVE` рантайм
    выполнит merge train: rebase/merge base, повторный verify, push/PR или
-   локальный squash-merge.
+   локальный squash-merge. Пустые/transient checks — `pending` с паузой
+   `ci_pending`, а не `ci_red`.
 6. После задачи рантайм обновит `board.json`, `state.json`, `events.jsonl`,
    `budget.json` и `.scrum/README.md`.
+7. Перед планированием/запуском `validate` и `run --dry-run` выполняют
+   preflight (`owns:`/protected, контрактные поля, time-dependent тесты).
+   Перед закрытием спринта — `crew-loop close --sprint N --dry-run`.
 
 ## Остановки и человек
 
-- Вопрос worker'а: файл `.scrum/questions/NN.md`, пауза, команда
-  `crew-loop answer`.
+- Вопрос worker'а: временный `question.md` в task-папке → канонический
+  `.scrum/questions/NN.md`, ссылка в `board.json` и событиях, пауза и
+  команда `crew-loop answer`.
 - Human gates из `brief.md` (`human_gates`): пауза до `crew-loop approve`.
-- Исчерпание попыток или раундов ревью: `pause` или `defer` по `onLimit`.
+- Исчерпание попыток, раундов ревью, CI-циклов или активного времени
+  задачи: `pause` или `defer` по `onLimit`. Ручной `resume`/`answer` явно
+  открывает новое окно и выдаёт дополнительный цикл; номера попыток и
+  review-раундов монотонны.
 - Бюджет ≥ 90%: пауза с exit code 6.
 - `.scrum/STOP`: аварийная остановка на любом шаге.
 - `crew-loop stop`: мягкая остановка после текущего шага.
+- Перед коммитом обновления скилла: `crew-loop check-upgrade` по
+  `.scrum/upgrade-golden.json`.
 
 ## Документация
 

@@ -92,7 +92,8 @@ function planningProject(options: { withRun?: boolean; statuses?: string[] } = {
 }
 
 test("snapshot without run shows planning tasks, statuses, briefs and next step", () => {
-  const snapshot = buildSnapshot(planningProject(), { now: new Date("2026-12-20T10:00:00.000Z") });
+  const root = planningProject();
+  const snapshot = buildSnapshot(root, { now: new Date("2026-12-20T10:00:00.000Z") });
   assert.equal(snapshot.mode, "empty");
   assert.equal(snapshot.run, null);
   assert.ok(snapshot.planning);
@@ -105,7 +106,7 @@ test("snapshot without run shows planning tasks, statuses, briefs and next step"
   assert.equal(snapshot.planning.tasks[0]?.brief, "sprints/01/tasks/01.1/brief.md");
   assert.deepEqual(snapshot.planning.tasks[1]?.dependsOn, ["01.1"]);
   assert.match(snapshot.planning.nextStep, /crew-loop run --sprint 1/);
-  assert.equal(JSON.stringify(snapshot).includes("/tmp/"), false);
+  assert.equal(JSON.stringify(snapshot).includes(root), false);
 });
 
 test("snapshot with an active or last run keeps planning off", () => {

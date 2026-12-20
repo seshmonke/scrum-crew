@@ -23,7 +23,8 @@ npm run test:coverage
 - `src/schemas.ts`
 
 Порог — 80% строк (`--test-coverage-lines=80`). Текущее покрытие ядра выше
-90% строк.
+90% строк. CI-репозитория скилла (`.github/workflows/ci.yml`) запускает
+`npm run typecheck`, `node --test test/` и `npm run test:coverage` на Node 26.
 
 Node 26 исполняет `.ts` нативно, поэтому сборка не нужна. `tsconfig.json`
 используется только для редактора и `tsc --noEmit`.
@@ -191,7 +192,28 @@ fake-адаптере:
 - `ui-integration.test.ts` — живой fixture-прогон с fake-адаптером:
   снимок во время шага worker, отсутствие изменений `.scrum` от запросов
   UI, финальный режим `last` после завершения и история завершённого
-  запуска через `/api/history`.
+  запуска через `/api/history`;
+- `public-rules.test.ts` — каждое правило `check:public`, allowlist email,
+  санитизация артефактов и skill-скрипт `scripts/check-public.mjs`;
+- `sanitization.test.ts` — санитизация verify/evidence/review/events и
+  перевод нарушения public-check в `FIXING`;
+- `roles.test.ts` — каталог ролей, `role`/`skills` в brief, совместимость
+  старых brief'ов, `board.owner` и role-карточка в prompt;
+- `size-policy.test.ts` — манифест `sizePolicy`, contract с docs/examples,
+  миграция `sizeExemptPaths` и негативные случаи;
+- `github.test.ts` — разбор bucket/state, pending retry, аргументы `gh`,
+  метка до checks и пауза `ci_pending`;
+- `resume.test.ts` — активное время, продление окна/циклов, монотонные
+  attempts/review rounds, question в `FIXING`, `task_timeout`, `ci_red`,
+  фазы `VERIFYING`/`REVIEWING`;
+- `preflight.test.ts` — owns/protectedPaths, поля контракта и residual PBI,
+  потребители shared вне owns, time-dependent тесты, совместимость archive;
+- `close.test.ts` — валидатор закрытия: board/events, residual `[ ]`,
+  ссылки, trace dry-run;
+- `office-planning.test.ts` — planning-снимок без run, read-only brief API,
+  активный run без изменений;
+- `upgrade.test.ts` — golden-проверка проектных блоков и падение при их
+  потере.
 
 ## Ручная проверка `crew-loop ui`
 

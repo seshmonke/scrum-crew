@@ -318,3 +318,78 @@ breaking changes и миграция не требуются; `events.jsonl` и 
 breaking changes и миграция не требуются; добавлены тесты `ui-history`,
 `ui-server`, `ui-integration`.
 **Статус.** принято.
+
+## R27. Единые публичные правила и санитизация артефактов
+
+**Решение.** `runtime/src/public-rules.ts` — единственный источник правил
+`check:public` (пути, секреты, JWT, database URL, абсолютные пути, телефоны,
+email allowlist). Рантайм санитизирует вывод verify/RED-пробы, report,
+handoff, question, evidence, review, события и approvals на этапе записи,
+а перед commit проверяет staged-файлы; нарушение в worker-файлах переводит
+задачу в `FIXING`. `scripts/check-public.mjs` использует тот же модуль.
+**Почему.** Дублирование правил и проверка только после commit приводили к
+эскалациям и утечкам путей/PII в публичный репозиторий.
+**Последствия.** `brief.md` планировщика не переписывается; worker получает
+правило тестовых данных в prompt; `scripts/check-public-repo.mjs` проекта
+может импортировать общий модуль или вызывать skill-скрипт.
+**Статус.** принято (v0.11.0).
+
+## R28. Роль в brief и канонический вопрос
+
+**Решение.** YAML frontmatter brief получил `role` (slug карточки из
+`references/roles.md`) и необязательный `skills`; для новых `ready`-задач
+`role` обязателен, старые done/архивные brief'ы совместимы. Карточка роли
+печатается в prompt worker'а, шляпа пишется в `board.owner`. Вопрос:
+временный `question.md` — только сигнал; канонический артефакт
+`.scrum/questions/NN.md`, ссылка в `board.json` и `question_asked`.
+**Почему.** Роль была текстовой прозой, а контракт вопроса расходился между
+карточкой worker'а и рантаймом.
+**Последствия.** Планировщик обязан указывать `role`; шаблон brief и
+references обновлены.
+**Статус.** принято (v0.11.0).
+
+## R29. Политика размера PR как манифест
+
+**Решение.** `gates.sizePolicy` содержит `include` (production-код и тесты:
+`apps/**`, `packages/**`, `scripts/**`, `infra/**`, `apps/api/drizzle/*.sql`)
+и `exclude` (`docs/**`, `.scrum/**`, `openspec/**`, generated drizzle
+snapshots, lockfiles). Файл считается, только если совпал с include и не
+совпал с exclude. `sizeExemptPaths` мигрируется при загрузке.
+**Почему.** Политика размера жила в разных копиях и расходилась между
+рантаймом и документацией; open source snapshots/lockfiles раздували лимит.
+**Последствия.** Contract-тест сверяет defaultConfig, `examples/loop.json`
+и `docs/runtime/CONFIG.md`; проекты могут переопределять манифест.
+**Статус.** принято (v0.11.0).
+
+## R30. Pause/resume по активному времени и монотонные лимиты
+
+**Решение.** `maxTaskMinutes` считает активное время задачи; паузы и
+ожидание владельца не расходуют окно. Ручной `resume`/`answer` открывает
+новое окно и явно выдаёт дополнительный цикл (`attempts`, `reviewRounds`,
+`ciRedCycles`) с событиями `run_resumed`/`limit_extended`. `attempt` и
+`reviewRound` монотонны: review-файлы не перезаписываются. Пустые/transient
+checks — `pending`; их таймаут — пауза `ci_pending`, не `ci_red`.
+**Почему.** Wall-clock и неявный декремент лимитов дарили/отнимали циклы и
+уничтожали историю вердиктов; race checks приводил к ложному `ci_red`.
+**Последствия.** Старые `run.json` читаются с нулевыми
+`taskActiveMs`/`extensions`; новые причины паузы и события описаны в
+`CONTRACTS.md`.
+**Статус.** принято (v0.11.0).
+
+## R31. Preflight, close-валидатор, planning без run и golden upgrade
+
+**Решение.** `validate`/`run --dry-run` выполняют preflight готовых задач
+(`owns:`/protectedPaths, контрактные поля vs shared/API или residual PBI,
+потребители контракта, time-dependent тесты). `crew-loop close --sprint N
+--dry-run` проверяет закрытие и печатает канонический trace без записи.
+Офис без run показывает planning из state/board и read-only
+`/api/brief`. `crew-loop check-upgrade` проверяет проектные golden-блоки из
+`.scrum/upgrade-golden.json`, а `references/upgrade.md` требует diff всего
+`.opencode` до/после установки.
+**Почему.** Контекстный rework возникал из-за непроверенных границ и
+контрактов, закрытие и trace были ручными, а upgrade терял проектные
+блоки.
+**Последствия.** Golden-файл проекта лежит вне `.opencode` и переживает
+установку; проектные T2-гейты и лимит PR остаются проектными ожиданиями,
+а не upstream-дефолтами.
+**Статус.** принято (v0.11.0).
