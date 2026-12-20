@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readFileSync } from "node:fs";
 import {
   commandAnswer,
   commandApprove,
@@ -14,7 +15,15 @@ import {
 } from "./commands.ts";
 import { EXIT } from "./loop.ts";
 
-const VERSION = "0.1.0";
+function readVersion(): string {
+  try {
+    return readFileSync(new URL("../../VERSION", import.meta.url), "utf8").trim() || "dev";
+  } catch {
+    return "dev";
+  }
+}
+
+const VERSION = readVersion();
 
 const HELP = `crew-loop ${VERSION} — deterministic control loop for scrum-crew
 

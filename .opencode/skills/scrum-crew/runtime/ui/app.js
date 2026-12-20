@@ -120,12 +120,17 @@ function setView(view, options = {}) {
 for (const tab of els.tabs) {
   tab.addEventListener("click", () => setView(tab.dataset.view));
   tab.addEventListener("keydown", (event) => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    const other = els.tabs.find((item) => item !== tab);
-    if (!other || !other.dataset.view) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") return;
+    const target =
+      event.key === "Home"
+        ? els.tabs[0]
+        : event.key === "End"
+          ? els.tabs[els.tabs.length - 1]
+          : els.tabs.find((item) => item !== tab);
+    if (!target || !target.dataset.view) return;
     event.preventDefault();
-    setView(other.dataset.view);
-    other.focus();
+    setView(target.dataset.view);
+    target.focus();
   });
 }
 

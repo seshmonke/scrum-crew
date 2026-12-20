@@ -4,22 +4,23 @@
   --panel: #fffaf0;
   --panel-dim: #fbf3e3;
   --ink: #2f2a24;
-  --muted: #776a5a;
+  --muted: #5f5548;
   --line: #ddcfb8;
   --line-strong: #c5b395;
   --sage: #7ba686;
-  --sage-dark: #4e7a5e;
+  --sage-dark: #3f664d;
   --sage-soft: #e2edda;
   --terracotta: #e2725b;
-  --terracotta-dark: #a94e3a;
+  --terracotta-dark: #8f3e2d;
   --terracotta-soft: #f8ded5;
   --butter: #f2c14e;
-  --butter-dark: #9a7420;
+  --butter-dark: #7a5a12;
   --butter-soft: #faecc8;
-  --blue: #6d8fb3;
-  --blue-dark: #456485;
+  --blue: #456485;
+  --blue-dark: #385573;
   --blue-soft: #dfe8f2;
   --rose: #d98b9a;
+  --rose-dark: #8f4f5c;
   --rose-soft: #f4dde1;
   --shadow: 5px 5px 0 rgba(74, 59, 47, 0.12);
   --radius: 18px;
@@ -118,7 +119,7 @@ code {
 .eyebrow {
   margin: 0 0 2px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -221,7 +222,7 @@ code {
   border-radius: 9px;
   background: var(--panel);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.35;
   white-space: nowrap;
   overflow: hidden;
@@ -296,7 +297,7 @@ code {
   border-radius: 999px;
   background: rgba(255, 250, 240, 0.82);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.12em;
   line-height: 1.35;
@@ -381,7 +382,7 @@ code {
   display: block;
   margin-top: 2px;
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: 12px;
   letter-spacing: 0.01em;
   color: var(--muted);
 }
@@ -491,7 +492,7 @@ code {
   border-radius: 8px;
   background: var(--paper);
   border: 1.5px solid var(--line-strong);
-  font-size: 11.5px;
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 
@@ -598,7 +599,7 @@ code {
 .inspector-section h3 {
   margin: 0 0 5px;
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -633,7 +634,7 @@ code {
 
 .action-time {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -660,7 +661,7 @@ code {
 .inspector-note code {
   display: block;
   margin-top: 4px;
-  font-size: 11px;
+  font-size: 12px;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -708,23 +709,23 @@ code {
 }
 
 .role-card[data-role="worker"] {
-  --role-color: var(--terracotta);
+  --role-color: var(--terracotta-dark);
 }
 
 .role-card[data-role="reviewer"] {
-  --role-color: var(--blue);
+  --role-color: var(--blue-dark);
 }
 
 .role-card[data-role="security"] {
-  --role-color: var(--butter);
+  --role-color: var(--butter-dark);
 }
 
 .role-card[data-role="runtime"] {
-  --role-color: var(--sage);
+  --role-color: var(--sage-dark);
 }
 
 .role-card[data-role="human"] {
-  --role-color: var(--rose);
+  --role-color: var(--rose-dark);
 }
 
 .role-avatar {
@@ -775,7 +776,7 @@ code {
 }
 
 .role-state {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -829,7 +830,7 @@ code {
 .feed-head h2 {
   margin: 0;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.13em;
   text-transform: uppercase;
@@ -838,7 +839,7 @@ code {
 
 .feed-count {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -865,7 +866,7 @@ code {
 
 .feed-time {
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -909,7 +910,7 @@ code {
   gap: 6px;
   margin-top: 14px;
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 0.01em;
   color: var(--muted);
 }
@@ -968,16 +969,16 @@ code {
   .bubble {
     max-width: 172px;
     padding: 6px 8px 6px;
-    font-size: 11px;
+    font-size: 12px;
     border-radius: 11px;
   }
 
   .bubble-age {
-    font-size: 8.5px;
+    font-size: 12px;
   }
 
   .station-label {
-    font-size: 8.5px;
+    font-size: 12px;
     padding: 2px 7px 1px;
   }
 }
@@ -998,7 +999,7 @@ code {
   .bubble {
     max-width: 124px;
     padding: 5px 7px;
-    font-size: 10px;
+    font-size: 12px;
     border-width: 1.5px;
   }
 
@@ -1010,7 +1011,7 @@ code {
   }
 
   .station-label {
-    font-size: 7.5px;
+    font-size: 12px;
     letter-spacing: 0.08em;
     padding: 2px 5px 1px;
   }
@@ -1082,7 +1083,7 @@ code {
 .planning-status {
   font-weight: 700;
   text-transform: uppercase;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .planning-role {

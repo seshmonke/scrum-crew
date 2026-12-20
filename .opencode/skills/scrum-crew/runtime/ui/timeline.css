@@ -155,7 +155,7 @@
 .tl-chip {
   border: 1px solid #111;
   padding: 2px 8px;
-  font-size: 11px;
+  font-size: 12px;
   background: #fff;
   white-space: nowrap;
 }
@@ -172,7 +172,7 @@
 .tl-summary-warning {
   flex-basis: 100%;
   margin: 2px 0 0;
-  font-size: 11px;
+  font-size: 12px;
   color: #444;
 }
 
@@ -189,12 +189,12 @@
   gap: 5px;
   border: 1px solid #111;
   padding: 2px 8px;
-  font-size: 11px;
+  font-size: 12px;
   background: #fff;
 }
 
 .tl-role b {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1;
 }
 
@@ -301,7 +301,7 @@
 }
 
 .tl-lane-title {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -309,7 +309,7 @@
 }
 
 .tl-lane-role {
-  font-size: 10px;
+  font-size: 12px;
   color: #555;
   white-space: nowrap;
 }
@@ -345,7 +345,7 @@
 
 .tl-tick-label {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 12px;
   fill: #333;
 }
 
@@ -402,7 +402,7 @@
 
 .tl-seg-label {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 12px;
   fill: #111;
   paint-order: stroke;
   stroke: #fff;
@@ -478,14 +478,14 @@
 
 .tl-current-glyph {
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: 12px;
   fill: #fff;
   pointer-events: none;
 }
 
 .tl-now-label {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   fill: #111;
   paint-order: stroke;
@@ -543,7 +543,7 @@
   padding: 4px 8px;
   border: 1px solid #111;
   display: inline-block;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -552,7 +552,7 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 4px 10px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .timeline-card .facts dt {
@@ -568,7 +568,7 @@
   margin: 10px 0 0;
   padding-top: 8px;
   border-top: 1px dashed #111;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.45;
   word-break: break-word;
 }
@@ -581,7 +581,7 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .timeline-card-events li {
@@ -606,7 +606,7 @@
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid #111;
-  font-size: 11px;
+  font-size: 12px;
   color: #333;
 }
 

@@ -1,5 +1,64 @@
 # Changelog
 
+## v0.12.0 — 2026-12-20
+
+### Added
+
+- **Идемпотентный merge:** `run.json.merge` фиксирует намерение и результат
+  PR/merge; PR ищется во всех состояниях, локальный и GitHub merge
+  распознаются после падения, повторный merge не создаёт дублей.
+- **Целостность после ревью:** `brief.md` хэшируется при переносе в
+  worktree, посторонние изменения worktree после APPROVE отклоняются,
+  ownership/protectedPaths/sizePolicy перепроверяются на итоговом дереве.
+- **Закрытие спринта:** `close` проверяет `state.sprint`, review
+  `task`/`round`/`reviewer`, passing verify evidence (`result: PASS`,
+  `exit: 0`, `head`); SKILL и cycle разделяют автоматические и ручные гейты.
+- **Универсальная конфигурация:** `gates.sizePolicy.include` по умолчанию
+  `["**"]` с exclude-списком (включая `**/*.md`); политика без совпадений
+  блокирует `validate`; пути preflight-схем и backlog настраиваются через
+  `gates.preflight.schemaPaths`/`backlogPath`.
+- **STOP во время checks и отдельные CI-циклы:** ожидание GitHub checks
+  прерывается `STOP`/`stop.request`; красный CI автоматически выдаёт
+  ограниченный attempt/review round по `maxCiRedCycles`.
+- **Производительность и бюджет:** `events.jsonl` дописывается O(1) с
+  атомарным редким ремонтом хвоста; логи шагов ограничены 16 МБ; бюджет
+  проверяется до и после агентного шага, `0` запрещает траты, поддержаны
+  sprint-лимиты и `budget.json.by_role`.
+- **Безопасность:** все дочерние процессы (verify, RED, setup, OpenSpec)
+  получают очищенное окружение; task/run id и пути валидируются; `run.json`
+  проверяется схемой; `scrum-orchestrator` ограничен least-privilege
+  permissions; git-вызовы используют `core.fsmonitor=false`,
+  `safe.bareRepository=explicit`, `--no-ext-diff --no-textconv`.
+- **Установщик:** строгий разбор аргументов, проверка Node.js 26+, staging,
+  backup `.opencode/backup-*`, manifest и очистка устаревших файлов;
+  нативный Windows и `install.cmd`/`install.ps1` удалены из поставки.
+- **CI и UI:** `package-lock.json` + `npm ci`, SHA-pinned actions,
+  `persist-credentials: false`, матрица Ubuntu/macOS, coverage всего
+  `src/` с порогами 87/72/89, `check-public`, install/docs smoke;
+  контраст UI приведён к WCAG AA, минимальный шрифт 12px, вкладки
+  поддерживают Home/End; CLI `--version` читает `VERSION` скилла.
+
+### Changed
+
+- **Структура:** `loop.ts` разделён на `loop-context/support/prompts/review/merge`
+  (каждый файл ≤ ~500 строк); `roles.md` стал индексом, 21 карточка ролей
+  вынесена в `references/roles/<slug>.md` и загружается по одной.
+- **Платформы:** официально поддерживаются Linux, macOS и WSL2. Архив
+  ручного режима удалён из репозитория и payload (история — в теге `v0.7.0`).
+- **Документация:** старые DESIGN/COMMUNICATION/DECISIONS/OPENSPEC помечены
+  superseded, дубли upgrade/migration сведены, `check-public` проходит на
+  репозитории.
+
+### Migration
+
+- Установите `v0.12.0` через `install.sh` без `--with-scaffold`; установщик
+  создаст backup и удалит устаревшие файлы из manifest.
+- Нативный Windows не поддерживается — используйте WSL2.
+- Если в проекте был свой `gates.sizePolicy`, проверьте include/exclude под
+  новый дефолт `["**"]`; schematic-пути и backlog при необходимости задайте
+  в `gates.preflight`. Данные `.scrum/` и `run.json` обратно совместимы:
+  новые поля `merge`, `briefHash`, `usage.byRole` необязательны.
+
 ## v0.11.0 — 2026-12-20
 
 ### Added

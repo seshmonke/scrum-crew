@@ -35,29 +35,85 @@ for arg in "$@"; do
   esac
 done
 
+if ! command -v node >/dev/null 2>&1; then
+  echo "install.sh: Node.js 26+ is required for scrum-crew" >&2
+  exit 1
+fi
+NODE_MAJOR="$(node -p "Number(process.versions.node.split('.')[0])" 2>/dev/null || echo 0)"
+if [ "${NODE_MAJOR:-0}" -lt 26 ]; then
+  echo "install.sh: Node.js 26+ is required (found $(node --version 2>/dev/null || echo unknown))" >&2
+  exit 1
+fi
+
 TARGET="${TARGET:-.}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SOURCE="$ROOT/.opencode"
-DESTINATION="$TARGET/.opencode"
 
 mkdir -p "$TARGET"
 TARGET="$(cd "$TARGET" && pwd)"
+DESTINATION="$TARGET/.opencode"
 
-mkdir -p "$DESTINATION/agents"
-cp -R "$SOURCE/agents/." "$DESTINATION/agents/"
+STAGE="$(mktemp -d "${TMPDIR:-/tmp}/scrum-crew-stage.XXXXXX")"
+OLD_MANIFEST="$(mktemp "${TMPDIR:-/tmp}/scrum-crew-old-manifest.XXXXXX")"
+cleanup() {
+  rm -rf "$STAGE" "$OLD_MANIFEST"
+}
+trap cleanup EXIT
 
-SKILL_SOURCE="$SOURCE/skills/scrum-crew"
-SKILL_DESTINATION="$DESTINATION/skills/scrum-crew"
-mkdir -p "$SKILL_DESTINATION/runtime"
+STAGE_OPENCODE="$STAGE/.opencode"
+STAGE_SKILL="$STAGE_OPENCODE/skills/scrum-crew"
+mkdir -p "$STAGE_OPENCODE/agents" "$STAGE_SKILL/runtime"
+cp -R "$SOURCE/agents/." "$STAGE_OPENCODE/agents/"
 for item in SKILL.md VERSION; do
-  cp "$SKILL_SOURCE/$item" "$SKILL_DESTINATION/$item"
+  cp "$SOURCE/skills/scrum-crew/$item" "$STAGE_SKILL/$item"
 done
 for item in references assets scripts; do
-  cp -R "$SKILL_SOURCE/$item" "$SKILL_DESTINATION/$item"
+  cp -R "$SOURCE/skills/scrum-crew/$item" "$STAGE_SKILL/$item"
 done
 for item in package.json tsconfig.json README.md src ui; do
-  cp -R "$SKILL_SOURCE/runtime/$item" "$SKILL_DESTINATION/runtime/$item"
+  cp -R "$SOURCE/skills/scrum-crew/runtime/$item" "$STAGE_SKILL/runtime/$item"
 done
+(
+  cd "$STAGE"
+  find .opencode -type f -print | LC_ALL=C sort
+) > "$STAGE_SKILL/INSTALL_MANIFEST"
+
+if [ -d "$DESTINATION/agents" ] || [ -d "$DESTINATION/skills/scrum-crew" ]; then
+  TIMESTAMP="$(date +%Y%m%d-%H%M%S)-$$"
+  BACKUP="$DESTINATION/backup-$TIMESTAMP"
+  mkdir -p "$BACKUP"
+  if [ -d "$DESTINATION/agents" ]; then
+    cp -R "$DESTINATION/agents" "$BACKUP/agents"
+  fi
+  if [ -d "$DESTINATION/skills/scrum-crew" ]; then
+    mkdir -p "$BACKUP/skills"
+    cp -R "$DESTINATION/skills/scrum-crew" "$BACKUP/skills/scrum-crew"
+    if [ -f "$DESTINATION/skills/scrum-crew/INSTALL_MANIFEST" ]; then
+      cp "$DESTINATION/skills/scrum-crew/INSTALL_MANIFEST" "$OLD_MANIFEST"
+    fi
+  fi
+  echo "Backup: $BACKUP"
+fi
+
+mkdir -p "$DESTINATION"
+cp -R "$STAGE_OPENCODE/." "$DESTINATION/"
+
+if [ -s "$OLD_MANIFEST" ]; then
+  NEW_MANIFEST="$DESTINATION/skills/scrum-crew/INSTALL_MANIFEST"
+  while IFS= read -r relative; do
+    [ -n "$relative" ] || continue
+    case "$relative" in
+      /*|*..*) continue ;;
+    esac
+    if ! grep -Fxq "$relative" "$NEW_MANIFEST"; then
+      stale="$TARGET/$relative"
+      if [ -f "$stale" ]; then
+        rm -f "$stale"
+        echo "removed stale: $relative"
+      fi
+    fi
+  done < "$OLD_MANIFEST"
+fi
 
 echo "Installed skill: $DESTINATION/skills/scrum-crew"
 echo "Installed agents: $DESTINATION/agents"
@@ -89,6 +145,10 @@ echo "  cd \"$TARGET\""
 echo "  openspec init --tools opencode --scope project"
 echo "  then in OpenCode: initialize the project via scrum-crew"
 
+if ! command -v opencode >/dev/null 2>&1; then
+  echo ""
+  echo "Warning: opencode is not in PATH."
+fi
 if ! command -v openspec >/dev/null 2>&1; then
   echo ""
   echo "Warning: openspec is not in PATH."

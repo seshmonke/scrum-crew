@@ -4,7 +4,7 @@
 Одна команда, 15 ролей, спринт 4–8 часов, OpenSpec для поведения,
 монорепозиторий, последовательный merge train.
 
-Статус: **v0.11.0**. Продукт и стек не входят — они определяются на стадии
+Статус: **v0.12.0**. Продукт и стек не входят — они определяются на стадии
 Init в каждом проекте. Сборку задач исполняет `crew-loop`; ручной
 LLM-оркестратор заменён детерминированным рантаймом.
 
@@ -77,9 +77,12 @@ chmod +x /path/to/scrum-crew/install.sh
 /path/to/scrum-crew/install.sh . --with-scaffold
 ```
 
-`install.sh` — bash-скрипт. Он копирует только активные файлы скилла и
-агентов, без тестов, примеров и dev-зависимостей. Если `openspec` не в
-PATH, добавьте строку, которую напечатает установщик (обычно
+`install.sh` — bash-скрипт. Он требует Node.js 26+, копирует только
+активные файлы скилла и агентов, без тестов, примеров и dev-зависимостей.
+Перед обновлением он делает backup `.opencode/backup-*`, ведёт
+`INSTALL_MANIFEST` и удаляет только устаревшие файлы из прошлого manifest,
+сохраняя пользовательские файлы. Если `openspec` не в PATH, добавьте
+строку, которую напечатает установщик (обычно
 `export PATH="$HOME/.local/bin:$PATH"`), и откройте новый терминал.
 
 ### Вручную
@@ -194,7 +197,8 @@ rollback — `.opencode/skills/scrum-crew/references/upgrade.md`. История
       init.md             # стадия 0: продукт, стек, delivery, crew-loop
       upgrade.md          # обновление скилла в проекте
       scrum.md            # правила и артефакты
-      roles.md            # 15 ролей + on-demand
+      roles.md            # индекс ролей
+      roles/<slug>.md     # 21 отдельная карточка роли (загружается одна)
       copywriting.md      # голос, анти-слоп, инструменты, обучение
       cycle.md            # планирование, церемонии, обзор, ретро, close
       context.md          # карта входа, progressive disclosure, brief
@@ -223,7 +227,7 @@ rollback — `.opencode/skills/scrum-crew/references/upgrade.md`. История
     scrum-methodology-auditor.md
 template/                  # каркас проекта для Init
   .scrum/README.md         # карта входа (INIT)
-docs/                      # дизайн, SCHEME.md, RAPTOR-отчёты, 100 источников
+docs/                      # дизайн, SCHEME.md, RAPTOR-v0.12.md, 100 источников
   runtime/                 # документация crew-loop (10 файлов)
 .scrum/                    # dry-run пример карты и task workspace
                            # (не ставится)
