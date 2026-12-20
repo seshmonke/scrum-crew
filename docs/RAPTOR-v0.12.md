@@ -191,7 +191,7 @@ Windows-установщики удалены, payload сокращён до 93 
 
 - `npm run typecheck` — exit 0.
 - `node --test test/` — 195 тестов, 0 fail.
-- `npm run test:coverage` — exit 0, 87,09 / 72,06 / 89,76.
+- `npm run test:coverage` — exit 0, 87,09 / 72,0 / 89,76.
 - `node .opencode/skills/scrum-crew/scripts/check-public.mjs` — exit 0.
 - `install.test.ts` — установка, scaffold, строгие флаги, backup/manifest,
   проверка Node 26 — зелёные.
