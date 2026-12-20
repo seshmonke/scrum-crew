@@ -72,10 +72,12 @@ sequenceDiagram
   R->>R: board done, events, cleanup worktree
 ```
 
-- `brief.md` содержит `task`, `sprint`, `slug`, `tier`, `change`, `owns`,
-  `human_gates`.
-- Worker пишет `report.md`, `handoff.md`, `evidence/`, `question.md`; не
-  делает commit/push/PR/merge.
+- `brief.md` содержит `task`, `sprint`, `slug`, `tier`, `change`, `role`
+  (обязателен для `ready`), `skills` (необязательно), `owns`, `human_gates`.
+- Worker пишет `report.md`, `handoff.md`, `evidence/` и временный
+  `question.md` как сигнал; не делает commit/push/PR/merge. Рантайм
+  переносит вопрос в `.scrum/questions/NN.md` и сохраняет ссылку в board и
+  событиях.
 - Reviewer пишет строгий YAML frontmatter: `task`, `verdict`, `pr`,
   `round`, `reviewer`, `blocking`; `pr: null` до создания PR.
 - T2 требует security-reviewer и файл `-security-r<n>.md` с APPROVE.

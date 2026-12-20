@@ -334,6 +334,24 @@ Migration не требуется.
   читают `.scrum` и доступны только на `127.0.0.1`;
 - breaking changes и миграция не требуются; релиз `v0.10.0`.
 
+## v0.11.0 — надёжность рантайма и процесса
+
+- **Публичные правила и санитизация.** Единый `runtime/src/public-rules.ts`,
+  проверка staged-файлов до commit и санитизация всех артефактов/событий;
+  worker-нарушение переводит задачу в `FIXING`. Детали — R27 в
+  `docs/runtime/DECISIONS.md`.
+- **Роль и вопрос.** `role`/`skills` в brief, карточка роли в prompt,
+  канонический `.scrum/questions/NN.md` со ссылкой в board/событиях (R28).
+- **Размер PR.** `gates.sizePolicy` include/exclude; `openspec/**` и
+  lockfiles не входят в лимит; `sizeExemptPaths` мигрируется (R29).
+- **Pause/resume и checks.** Активное время задачи, явные продления лимитов,
+  монотонные review-раунды, `ci_pending` вместо ложного `ci_red` (R30).
+- **Процесс.** Preflight, `close --dry-run`, planning в офисе без run,
+  golden-проверка проектных блоков при upgrade (R31); релиз `v0.11.0`.
+- **Проектные кастомизации.** T2-гейты Local Hand и лимит `1000 ± 200`
+  остаются проектом и защищаются `.scrum/upgrade-golden.json`; в upstream
+  не переносятся.
+
 ## Решено при сборке v0.1
 
 1. **Archive timing.** После merge, отдельным PR в конце цикла.
