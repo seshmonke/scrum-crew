@@ -1,9 +1,10 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSnapshot } from "./ui-model.ts";
 import { createHistoryReader, isSafeRunId, type UiHistoryReader } from "./ui-history.ts";
+import { Store } from "./store.ts";
 
 export interface UiServerOptions {
   root: string;
@@ -105,6 +106,27 @@ export function createUiHandler(
         send(res, 200, { "Content-Type": "application/json; charset=utf-8" }, JSON.stringify(snapshot));
       } catch {
         send(res, 500, { "Content-Type": "application/json; charset=utf-8" }, '{"error":"snapshot_failed"}');
+      }
+      return;
+    }
+    if (pathname === "/api/brief") {
+      const sprintRaw = url.searchParams.get("sprint") ?? "";
+      const taskId = url.searchParams.get("task") ?? "";
+      const sprint = Number(sprintRaw);
+      if (!Number.isInteger(sprint) || sprint <= 0 || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(taskId)) {
+        send(res, 400, { "Content-Type": "text/plain; charset=utf-8" }, "Bad Request\n");
+        return;
+      }
+      const briefPath = join(new Store(root).taskDir(sprint, taskId), "brief.md");
+      if (!existsSync(briefPath)) {
+        send(res, 404, { "Content-Type": "text/plain; charset=utf-8" }, "Not Found\n");
+        return;
+      }
+      try {
+        const body = readFileSync(briefPath, "utf8");
+        send(res, 200, { "Content-Type": "text/plain; charset=utf-8" }, body);
+      } catch {
+        send(res, 500, { "Content-Type": "text/plain; charset=utf-8" }, "Internal Server Error\n");
       }
       return;
     }

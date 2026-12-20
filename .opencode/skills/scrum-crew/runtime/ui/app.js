@@ -38,6 +38,7 @@ const els = {
   emptyTitle: $("empty-title"),
   emptyText: $("empty-text"),
   emptyCmd: $("empty-cmd"),
+  planningList: $("planning-list"),
   connectionBanner: $("connection-banner"),
   connectionTime: $("connection-time"),
   inspector: $("inspector"),
@@ -229,6 +230,9 @@ function humanState(snapshot) {
 
 function statusInfo(snapshot) {
   const run = snapshot.run;
+  if (!run && snapshot.planning) {
+    return { tone: "idle", text: `планирование · ${snapshot.planning.counts.ready ?? 0} ready` };
+  }
   if (!run) return { tone: "idle", text: "цикл не запущен" };
   if (run.status === "running") {
     if (snapshot.mode !== "live") return { tone: "idle", text: "цикл не запущен" };
@@ -441,6 +445,35 @@ function renderFeed(snapshot) {
   lastFeedIds = nextIds;
 }
 
+function renderPlanningList(planning) {
+  els.planningList.replaceChildren();
+  if (!planning || !Array.isArray(planning.tasks) || planning.tasks.length === 0) {
+    els.planningList.hidden = true;
+    return;
+  }
+  els.planningList.hidden = false;
+  for (const task of planning.tasks) {
+    const item = document.createElement("li");
+    item.className = "planning-item";
+    const status = document.createElement("span");
+    status.className = "planning-status";
+    status.textContent = task.status;
+    const title = document.createElement("span");
+    title.className = "planning-title";
+    title.textContent = `${task.id} — ${task.title}`;
+    const role = document.createElement("span");
+    role.className = "planning-role";
+    role.textContent = task.role || "роль не указана";
+    const link = document.createElement("a");
+    link.href = `/api/brief?sprint=${encodeURIComponent(String(planning.sprint))}&task=${encodeURIComponent(task.id)}`;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = "brief.md";
+    item.append(status, title, role, link);
+    els.planningList.append(item);
+  }
+}
+
 function renderEmpty(snapshot) {
   if (snapshot.mode !== "empty") {
     els.emptyCard.hidden = true;
@@ -449,6 +482,16 @@ function renderEmpty(snapshot) {
   els.emptyCard.hidden = false;
   const hasState = snapshot.state.phase !== null;
   const warning = snapshot.warnings?.[0] || "";
+  const planning = snapshot.planning;
+  if (planning) {
+    const sprint = String(planning.sprint).padStart(2, "0");
+    els.emptyTitle.textContent = `Планирование · Sprint ${sprint}`;
+    els.emptyText.textContent = `${planning.nextStep}. Задач: ${planning.tasks.length}.`;
+    els.emptyCmd.textContent = `crew-loop run --sprint ${planning.sprint}`;
+    renderPlanningList(planning);
+    return;
+  }
+  renderPlanningList(null);
   els.emptyTitle.textContent = "Офис пока пуст";
   if (!hasState && /init/i.test(warning)) {
     els.emptyText.textContent = "Здесь появится работа команды. Сначала подготовьте проект, затем запустите цикл.";

@@ -72,6 +72,23 @@ export interface UiStage {
   waitText: string | null;
 }
 
+export interface UiPlanningTask {
+  id: string;
+  title: string;
+  status: string;
+  role: string | null;
+  brief: string;
+  dependsOn: string[];
+}
+
+export interface UiPlanning {
+  sprint: number;
+  phase: string | null;
+  counts: Record<string, number>;
+  tasks: UiPlanningTask[];
+  nextStep: string;
+}
+
 export interface UiSnapshot {
   version: 1;
   generatedAt: string;
@@ -79,6 +96,7 @@ export interface UiSnapshot {
   mode: "live" | "last" | "empty";
   state: { phase: string | null; sprint: number | null; stop: boolean };
   run: UiRun | null;
+  planning: UiPlanning | null;
   roles: Record<RoleId, UiRole>;
   stage: UiStage;
   activity: ActivitySummary;
@@ -661,6 +679,65 @@ export function buildSnapshot(rootInput: string, options: { now?: Date } = {}): 
   const { roles, stage } = deriveOffice(uiRun, active, taskTier, step?.key ?? null, activity);
   const events = readEvents(store, uiRun, taskTier);
 
+  let planning: UiPlanning | null = null;
+  if (!uiRun && board) {
+    const planningStatuses = new Set([
+      "ready",
+      "claimed",
+      "in_progress",
+      "changes_requested",
+      "in_review",
+      "approved",
+      "merging",
+      "blocked",
+    ]);
+    const candidateTasks = board.tasks.filter((task) => planningStatuses.has(task.status));
+    const sprint =
+      state?.sprint ??
+      candidateTasks.reduce((max, task) => Math.max(max, task.sprint), 0) ??
+      null;
+    if (sprint !== null && sprint > 0) {
+      const tasks = candidateTasks.filter((task) => task.sprint === sprint);
+      if (tasks.length > 0) {
+        const counts: Record<string, number> = {};
+        const plannedTasks: UiPlanningTask[] = [];
+        for (const task of tasks) {
+          const status = sanitizeLine(task.status, 24) || "ready";
+          counts[status] = (counts[status] ?? 0) + 1;
+          let role: string | null = null;
+          try {
+            const briefPath = store.resolveBoardBrief(task);
+            if (existsSync(briefPath)) role = parseBrief(readFileSync(briefPath, "utf8")).role ?? null;
+          } catch {
+            role = null;
+          }
+          plannedTasks.push({
+            id: sanitizeLine(task.id, 32),
+            title: sanitizeLine(task.title, 80),
+            status,
+            role: role ? sanitizeLine(role, 32) : null,
+            brief: redactText(task.brief, { root, maxLength: 120 }),
+            dependsOn: (task.depends_on ?? []).map((dep) => sanitizeLine(dep, 32)).slice(0, 10),
+          });
+        }
+        const activeCount = tasks.filter((task) =>
+          ["claimed", "in_progress", "changes_requested", "in_review", "approved", "merging"].includes(task.status),
+        ).length;
+        const nextStep =
+          activeCount > 0
+            ? `Проверьте активные задачи (${activeCount}) и запустите crew-loop run --sprint ${sprint}`
+            : `Запустите crew-loop run --sprint ${sprint}`;
+        planning = {
+          sprint,
+          phase: state?.phase ? sanitizeLine(state.phase, 24) : null,
+          counts,
+          tasks: plannedTasks.slice(0, 100),
+          nextStep,
+        };
+      }
+    }
+  }
+
   return {
     version: 1,
     generatedAt,
@@ -672,6 +749,7 @@ export function buildSnapshot(rootInput: string, options: { now?: Date } = {}): 
       stop: state?.stop === true,
     },
     run: uiRun,
+    planning,
     roles,
     stage,
     activity,
