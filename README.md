@@ -6,7 +6,7 @@
 
 Статус: **v0.11.0**. Продукт и стек не входят — они определяются на стадии
 Init в каждом проекте. Сборку задач исполняет `crew-loop`; ручной
-LLM-оркестратор архивный (`legacy/0.7.0`).
+LLM-оркестратор заменён детерминированным рантаймом.
 
 ## Что даёт
 
@@ -56,30 +56,15 @@ LLM-оркестратор архивный (`legacy/0.7.0`).
 - Git.
 - Node.js 26+ — обязателен для активного скилла и `crew-loop`.
 - GitHub CLI `gh` — опционально, для PR и merge train.
+- Поддерживаемые платформы: **Linux, macOS и WSL2**. Нативный Windows не
+  поддерживается; используйте WSL2.
 
 ## Установка
 
-### Windows
+### Linux / macOS / WSL2
 
-```powershell
-git clone https://github.com/seshmonke/scrum-crew.git
-cd C:\path\to\your-project
-C:\path\to\scrum-crew\install.cmd -Target .
-```
-
-С каркасом проекта (только в пустой проект, существующие файлы не
-перезаписываются):
-
-```powershell
-C:\path\to\scrum-crew\install.cmd -Target . -WithScaffold
-```
-
-`install.cmd` обходит ExecutionPolicy только для этого запуска. Прямой
-вызов `.ps1` — `powershell -ExecutionPolicy Bypass -File .\install.ps1`.
-
-### Ubuntu / macOS / Linux
-
-Ubuntu 22.04+ и macOS. Нужны `git`, `curl`, `bash`.
+Ubuntu 22.04+, macOS и WSL2. Нужны `git`, `curl`, `bash`. Нативный Windows
+не поддерживается: запускайте установку внутри WSL2.
 
 ```bash
 # 1. OpenSpec (standalone, без Node)
@@ -92,9 +77,10 @@ chmod +x /path/to/scrum-crew/install.sh
 /path/to/scrum-crew/install.sh . --with-scaffold
 ```
 
-`install.sh` — bash-скрипт, работает на Ubuntu без PowerShell. Если
-`openspec` не в PATH, добавьте строку, которую напечатает установщик
-(обычно `export PATH="$HOME/.local/bin:$PATH"`), и откройте новый терминал.
+`install.sh` — bash-скрипт. Он копирует только активные файлы скилла и
+агентов, без тестов, примеров и dev-зависимостей. Если `openspec` не в
+PATH, добавьте строку, которую напечатает установщик (обычно
+`export PATH="$HOME/.local/bin:$PATH"`), и откройте новый терминал.
 
 ### Вручную
 
@@ -106,9 +92,9 @@ chmod +x /path/to/scrum-crew/install.sh
 Репозиторий и скилл переименованы в `scrum-crew`. Старые ссылки на
 GitHub редиректятся, но установленную копию нужно обновить вручную:
 
-1. Переустановите скилл установщиком `install.sh` / `install.cmd` — он
-   обновит и `.opencode/skills/scrum-crew/`, и
-   `.opencode/agents/scrum-*.md` — или скопируйте и то и другое вручную.
+1. Переустановите скилл установщиком `install.sh` — он обновит и
+   `.opencode/skills/scrum-crew/`, и `.opencode/agents/scrum-*.md` — или
+   скопируйте и то и другое вручную.
 2. Удалите старую папку `.opencode/skills/sprint-crew/`, иначе OpenCode
    увидит две версии скилла.
 3. Команда «через sprint-crew» пока принимается как legacy; новая —
@@ -120,15 +106,6 @@ GitHub редиректятся, но установленную копию ну
 по скиллу.
 
 ## Первый запуск
-
-Windows:
-
-```powershell
-cd C:\path\to\your-project
-openspec init --tools opencode --scope project
-```
-
-Ubuntu / macOS:
 
 ```bash
 cd /path/to/your-project
@@ -181,9 +158,8 @@ node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint 1
 и `--no-open` описаны в `docs/runtime/CLI.md`.
 
 Скилл ведёт Init, планирование и церемонии; сборка без
-`.scrum/loop.json` не стартует. Ручной LLM-оркестратор архивный: его
-инструкции лежат в `.opencode/skills/scrum-crew/legacy/0.7.0/` и не
-читаются активным агентом. Документация:
+`.scrum/loop.json` не стартует. Ручной LLM-оркестратор удалён из поставки;
+история доступна в git-теге `v0.7.0`. Документация:
 
 - `docs/runtime/README.md` — зачем и quick start;
 - `docs/runtime/CLI.md`, `CONFIG.md`, `OPERATIONS.md` — команды, ключи,
@@ -194,144 +170,18 @@ node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint 1
 ## Обновление существующего проекта
 
 Скилл не обновляется автоматически. Обновление — только между спринтами
-и отдельным PR.
+и отдельным PR, установщиком без `--with-scaffold`.
 
-В OpenCode: команда «обнови скилл» → режим Upgrade. Подробная процедура —
-`.opencode/skills/scrum-crew/references/upgrade.md`; migration notes
-v0.4.0 → v0.5.0 — в `CHANGELOG.md` и разделе 9.1 `upgrade.md`.
-v0.11.0 — публичные правила и санитизация, роль в brief, preflight,
-close-валидатор, planning в офисе без run, политика размера PR, pause/resume
-без wall-clock, golden-проверка upgrade; migration — `docs/runtime/MIGRATION.md`.
-v0.10.0 — вкладка «Хронология» в `crew-loop ui`, история запусков и
-`/api/history`; migration не требуется.
-v0.9.0 — локальный офис `crew-loop ui` и потоковые логи шагов; migration
-не требуется.
-v0.8.0 — ручной режим архивный, активный скилл ведёт планирование и
-церемонии, сборка только через `crew-loop`; migration —
-`docs/runtime/MIGRATION.md`.
-v0.7.0 — рантайм `crew-loop`; migration — `docs/runtime/MIGRATION.md`.
-v0.6.1 — журнал мотивов и `motif-check.sh`, migration не требуется.
-v0.6.0 — роль Copywriter и анти-слоп-гейт.
+В OpenCode: команда «обнови скилл» → режим Upgrade. Полная процедура и
+rollback — `.opencode/skills/scrum-crew/references/upgrade.md`. История
+версий — `CHANGELOG.md`; миграция данных и конфигурации —
+`docs/runtime/MIGRATION.md`. Установленная версия —
+`.opencode/skills/scrum-crew/VERSION`.
 
-Установленная версия — `.opencode/skills/scrum-crew/VERSION`. Установщик
-копирует скилл и агентов, но не трогает `.scrum/`, `openspec/`, `docs/`
-и код проекта. После обновления удалите старые папки скилла и обновите
-`opencode.json`, если в нём были старые skill-id.
-
-### Обновление до v0.11.0
-
-1. Сделайте backup `.opencode` и golden-файл `.scrum/upgrade-golden.json`
-   для проектных блоков (см. `references/upgrade.md` §5.1).
-2. Установите `v0.11.0` установщиком без `--with-scaffold`.
-3. Сравните весь `.opencode` с backup, восстановите проектные блоки и
-   выполните `node .opencode/skills/scrum-crew/runtime/src/cli.ts check-upgrade`.
-4. Для ready-задач добавьте `role` в brief; `gates.sizeExemptPaths` в
-   `.scrum/loop.json` можно заменить на `gates.sizePolicy` (старый ключ
-   мигрируется при загрузке).
-Подробности — `CHANGELOG.md` и `docs/runtime/MIGRATION.md`.
-
-### Обновление до v0.10.0
-
-Breaking changes и миграция не требуются. Обновляйте скилл между спринтами,
-отдельным PR, без `--with-scaffold`.
-
-Ubuntu / macOS / WSL:
-
-```bash
-git -C /path/to/scrum-crew fetch --tags
-git -C /path/to/scrum-crew checkout v0.10.0
-cd /path/to/your-project
-/path/to/scrum-crew/install.sh .
-cat .opencode/skills/scrum-crew/VERSION   # 0.10.0
-```
-
-Windows PowerShell:
-
-```powershell
-git -C C:\path\to\scrum-crew fetch --tags
-git -C C:\path\to\scrum-crew checkout v0.10.0
-cd C:\path\to\your-project
-C:\path\to\scrum-crew\install.cmd -Target .
-```
-
-После установки откройте `crew-loop ui` и вкладку «Хронология» (подробности —
-`docs/runtime/CLI.md`).
-
-### Установка обновления до v0.9.0
-
-Breaking changes и миграция не требуются. Обновляйте скилл между спринтами,
-отдельным PR, без `--with-scaffold`.
-
-Ubuntu / macOS / WSL:
-
-```bash
-git -C /path/to/scrum-crew fetch --tags
-git -C /path/to/scrum-crew checkout v0.9.0
-cd /path/to/your-project
-/path/to/scrum-crew/install.sh .
-cat .opencode/skills/scrum-crew/VERSION   # 0.9.0
-```
-
-Windows PowerShell:
-
-```powershell
-git -C C:\path\to\scrum-crew fetch --tags
-git -C C:\path\to\scrum-crew checkout v0.9.0
-cd C:\path\to\your-project
-C:\path\to\scrum-crew\install.cmd -Target .
-```
-
-После установки локальный офис запускается командой `crew-loop ui`
-(подробности — `docs/runtime/CLI.md`). Проекты на версиях ниже `v0.8.0`
-сначала проходят раздел ниже.
-
-### Установка обновления до v0.8.0
-
-Обновляйте скилл между спринтами, отдельным PR, без `--with-scaffold`.
-Сначала остановите активный ран `crew-loop`, если он есть.
-
-Ubuntu / macOS / WSL:
-
-```bash
-git -C /path/to/scrum-crew fetch --tags
-git -C /path/to/scrum-crew checkout v0.8.0
-cd /path/to/your-project
-/path/to/scrum-crew/install.sh .
-```
-
-Windows PowerShell:
-
-```powershell
-git -C C:\path\to\scrum-crew fetch --tags
-git -C C:\path\to\scrum-crew checkout v0.8.0
-cd C:\path\to\your-project
-C:\path\to\scrum-crew\install.cmd -Target .
-```
-
-Проверка после установки:
-
-```bash
-cat .opencode/skills/scrum-crew/VERSION   # 0.8.0
-node .opencode/skills/scrum-crew/runtime/src/cli.ts --help
-test ! -e .opencode/skills/scrum-crew/legacy/0.7.0/SKILL.md
-```
-
-Удалите устаревшие активные файлы, перенесённые в архив:
-
-```bash
-rm -f \
-  .opencode/skills/scrum-crew/references/orchestrator.md \
-  .opencode/skills/scrum-crew/assets/pr.md \
-  .opencode/skills/scrum-crew/assets/task.md
-rm -rf .opencode/skills/sprint-crew
-```
-
-Затем выполните миграцию по `docs/runtime/MIGRATION.md`: `crew-loop init`
-(если конфига ещё нет), заполнить `.scrum/loop.json`, добавить YAML
-frontmatter в brief'ы, перевести нужные задачи в `ready`, выполнить
-`validate` и `run --dry-run`. Архив
-`.opencode/skills/scrum-crew/legacy/0.7.0/` не читается активным агентом.
-Для отката установите тег `v0.7.0` тем же установщиком.
+Установщик копирует только активные файлы скилла и агентов и не трогает
+`.scrum/`, `openspec/`, `docs/` и код проекта. После обновления удалите
+старые папки скилла (`sprint-crew`) и обновите `opencode.json`, если в нём
+были старые skill-id.
 
 ## Структура
 
@@ -361,14 +211,10 @@ frontmatter в brief'ы, перевести нужные задачи в `ready`
       tsconfig.json
       src/                # cli, loop, gates, adapters, store, git, github, ui
       ui/                 # статика crew-loop ui: офис и хронология (без сборки)
-      test/               # node:test, fake-адаптер, fixture-тесты
-      examples/           # loop.json и fixture-проект
+      test/               # node:test, fake-адаптер, fixture-тесты (не ставится)
+      examples/           # loop.json и fixture-проект (не ставится)
     assets/               # context, brief, report, sprint, daily, review,
                           # review-task, retro, handoff, audit
-    legacy/               # архив ручного режима; активный агент не читает
-      README.md
-      0.7.0/              # полный снимок SKILL-0.7.0, references, assets,
-                          # agents, docs/SCHEME-0.7.0
   agents/
     scrum-orchestrator.md
     scrum-worker.md
@@ -377,11 +223,10 @@ frontmatter в brief'ы, перевести нужные задачи в `ready`
     scrum-methodology-auditor.md
 template/                  # каркас проекта для Init
   .scrum/README.md         # карта входа (INIT)
-docs/                      # дизайн, SCHEME.md, RAPTOR-v0.5.md, 100 источников
+docs/                      # дизайн, SCHEME.md, RAPTOR-отчёты, 100 источников
   runtime/                 # документация crew-loop (10 файлов)
 .scrum/                    # dry-run пример карты и task workspace
                            # (не ставится)
-install.ps1
 install.sh
 ```
 
@@ -525,8 +370,8 @@ Copywriter — постоянная роль, не on-demand: голос нуж�
 - Синтетический пользователь не заменяет живую проверку владельца.
 - Рантайм `crew-loop` исполняет одну задачу за раз, поддерживает только
   транспорт `opencode run` и требует Node.js 26+.
-- Ручной LLM-оркестратор архивный и не поддерживается; его инструкции
-  сохранены в `legacy/0.7.0` только для истории и отката.
+- Ручной LLM-оркестратор не поддерживается; его история доступна в
+  git-теге `v0.7.0`.
 
 ## Лицензия
 

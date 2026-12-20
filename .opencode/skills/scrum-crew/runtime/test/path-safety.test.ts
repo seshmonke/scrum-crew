@@ -92,7 +92,7 @@ test("config rejects worktreeDir that points at the repo root or outside it", ()
   const config = defaultConfig();
   config.git.worktreeDir = ".worktrees";
   assert.deepEqual(validateConfig(config, { requireVerify: false }), []);
-  for (const worktreeDir of [".", "./", "../outside", "/tmp/outside", "a/../b", "a/./b", "a\\b", ".git/hooks"]) {
+  for (const worktreeDir of [".", "./", "../outside", "/outside/repo", "a/../b", "a/./b", "a\\b", ".git/hooks"]) {
     const candidate = defaultConfig();
     candidate.git.worktreeDir = worktreeDir;
     assert.ok(

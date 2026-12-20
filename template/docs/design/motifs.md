@@ -2,7 +2,7 @@
 
 > **Context:** `status: active` · `updated: YYYY-MM-DD` · `owner: Copywriter` ·
 > `sprint: NN` · `task: —` · `change: —` ·
-> links: [content](content.md)
+> links: —
 
 Журнал образов и слов-подписей. Один центральный образ на текст. Один и
 тот же образ не повторяется в следующих трёх текстах.

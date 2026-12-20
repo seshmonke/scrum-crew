@@ -344,9 +344,9 @@ printf '# AGENTS\n' > "$project/AGENTS.md"
 
 ```bash
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/upgrade-current.XXXXXX")"
-cp -R /home/frozenpunk/scrum-crew/.opencode "$tmp/"
-cp -R /home/frozenpunk/scrum-crew/template "$tmp/"
-cp /home/frozenpunk/scrum-crew/install.sh "$tmp/"
+cp -R <home>/scrum-crew/.opencode "$tmp/"
+cp -R <home>/scrum-crew/template "$tmp/"
+cp <home>/scrum-crew/install.sh "$tmp/"
 "$tmp/install.sh" "$project" | tee "${TMPDIR:-/tmp}/upgrade-install.log"
 grep -F "old skill found" "${TMPDIR:-/tmp}/upgrade-install.log"
 test -f "$project/.opencode/skills/scrum-crew/VERSION"
@@ -371,7 +371,7 @@ test "$(sed -n '2p' SKILL.md)" = "name: scrum-crew"
 - [ ] **Step 5: Проверить скрипты и diff**
 
 ```bash
-cd /home/frozenpunk/scrum-crew
+cd <home>/scrum-crew
 bash -n install.sh
 git diff --check
 ```
@@ -410,7 +410,7 @@ git push -u origin task/skill-upgrade-guide
 - [ ] **Step 2: Открыть PR**
 
 ```bash
-body="$(mktemp /tmp/opencode/skill-upgrade-pr.XXXXXX.md)"
+body="$(mktemp <tmp>/opencode/skill-upgrade-pr.XXXXXX.md)"
 cat > "$body" <<'EOF'
 ## Что
 - `references/upgrade.md`: процедура обновления скилла в существующем проекте.

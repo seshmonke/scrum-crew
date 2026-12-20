@@ -7,7 +7,7 @@ import { copyFixture, editFile, runCli } from "./helpers/fixture.ts";
 const SECRET_ENV = {
   GITHUB_TOKEN: "ghp_test_secret_value",
   GH_TOKEN: "ghp_test_gh_value",
-  SSH_AUTH_SOCK: "/tmp/secret-agent.sock",
+  SSH_AUTH_SOCK: "secret-agent.sock",
 };
 
 function assertNoSecretsScript(label: string): string {

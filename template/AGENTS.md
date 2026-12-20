@@ -38,7 +38,6 @@
 5. Скилл `scrum-crew` ведёт Init, планирование и церемонии; сборку задач
    исполняет только `crew-loop`:
    `node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint N`.
-   Ручной контрольный цикл архивный, его инструкции в `legacy/` не читать.
 6. Для изменения поведения — OpenSpec change, а не прямая правка
    `openspec/specs/`.
 7. Для обновления скилла — команда «обнови скилл», отдельный PR между
@@ -59,7 +58,6 @@
 - Durable-папка задачи — `.scrum/sprints/NN/tasks/<id>/`: `brief.md` с
   YAML frontmatter, `report.md`, `handoff.md`, `evidence/`. Worktree,
   `/tmp` и чат — runtime, не источник истины.
-- `legacy/` в скилле — архив ручного режима до v0.8.0; не читать.
 - Артефакты и доки носят шапку: `status: plan|active|done|superseded`,
   `updated`, `owner`, `sprint`, `task`, `change`, `links`.
 - PR задачи: правка host-файла или `No doc change: <причина>`.

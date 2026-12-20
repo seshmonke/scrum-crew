@@ -4,7 +4,7 @@
 
 **Goal:** Переименовать скилл, бренд и GitHub-репозиторий `sprint-crew` / «Sprint Crew» в `scrum-crew` / «Scrum Crew», не меняя поведение методологии и не раскатывая новую версию на проекты.
 
-**Architecture:** skill-пакет переезжает через `git mv`; точные строки `sprint-crew` и `Sprint Crew` заменяются во всех активных ссылках; установщики предупреждают о старой папке; README получает раздел миграции; решение фиксируется как D16; GitHub-репозиторий переименовывается, remote обновляется явно, открывается PR. Локальный каталог переименовывается в конце, после перевода сессии в `/tmp/opencode`.
+**Architecture:** skill-пакет переезжает через `git mv`; точные строки `sprint-crew` и `Sprint Crew` заменяются во всех активных ссылках; установщики предупреждают о старой папке; README получает раздел миграции; решение фиксируется как D16; GitHub-репозиторий переименовывается, remote обновляется явно, открывается PR. Локальный каталог переименовывается в конце, после перевода сессии в `<tmp>/opencode`.
 
 **Tech Stack:** Git, Bash, PowerShell, GitHub CLI, OpenCode skills.
 
@@ -18,7 +18,7 @@
 - Оставить «через sprint-crew» legacy-триггером на один релиз.
 - Ветка: `task/rename-scrum-crew` от `main`. PR не мержить без владельца.
 - GitHub-репозиторий: `seshmonke/sprint-crew` → `seshmonke/scrum-crew`; remote обновить явно.
-- Локальный каталог: `/home/frozenpunk/sprint-crew` → `/home/frozenpunk/scrum-crew` — только после git-работы и PR.
+- Локальный каталог: `<home>/sprint-crew` → `<home>/scrum-crew` — только после git-работы и PR.
 
 ## Review Focus
 
@@ -246,7 +246,7 @@ git commit -m "docs: point links and installers at scrum-crew"
 ### Task 4: Smoke-тест установки и ссылок
 
 **Files:**
-- Test: временные каталоги в `/tmp/opencode/`
+- Test: временные каталоги в `<tmp>/opencode/`
 - No source changes.
 
 **Interfaces:**
@@ -256,7 +256,7 @@ git commit -m "docs: point links and installers at scrum-crew"
 - [ ] **Step 1: Установка в пустой проект**
 
 ```bash
-tmp="$(mktemp -d /tmp/opencode/scrum-crew-install.XXXXXX)"
+tmp="$(mktemp -d <tmp>/opencode/scrum-crew-install.XXXXXX)"
 bash install.sh "$tmp"
 test -f "$tmp/.opencode/skills/scrum-crew/SKILL.md"
 test ! -e "$tmp/.opencode/skills/sprint-crew"
@@ -266,7 +266,7 @@ test -f "$tmp/.opencode/agents/scrum-worker.md"
 - [ ] **Step 2: Предупреждение о старой папке**
 
 ```bash
-tmp2="$(mktemp -d /tmp/opencode/scrum-crew-old.XXXXXX)"
+tmp2="$(mktemp -d <tmp>/opencode/scrum-crew-old.XXXXXX)"
 mkdir -p "$tmp2/.opencode/skills/sprint-crew"
 bash install.sh "$tmp2" | grep -F "old skill found"
 ```
@@ -274,7 +274,7 @@ bash install.sh "$tmp2" | grep -F "old skill found"
 - [ ] **Step 3: Scaffold и защита от перезаписи**
 
 ```bash
-tmp3="$(mktemp -d /tmp/opencode/scrum-crew-scaffold.XXXXXX)"
+tmp3="$(mktemp -d <tmp>/opencode/scrum-crew-scaffold.XXXXXX)"
 bash install.sh "$tmp3" --with-scaffold
 test -f "$tmp3/AGENTS.md"
 test -f "$tmp3/.scrum/state.json"
@@ -295,7 +295,7 @@ Expected: пустой вывод.
 - [ ] **Step 5: Проверить frontmatter**
 
 ```bash
-cd /home/frozenpunk/sprint-crew
+cd <home>/sprint-crew
 test "$(sed -n '2p' .opencode/skills/scrum-crew/SKILL.md)" = "name: scrum-crew"
 ```
 
@@ -339,7 +339,7 @@ git push -u origin task/rename-scrum-crew
 - [ ] **Step 4: Открыть PR**
 
 ```bash
-body="$(mktemp /tmp/opencode/scrum-crew-pr.XXXXXX.md)"
+body="$(mktemp <tmp>/opencode/scrum-crew-pr.XXXXXX.md)"
 cat > "$body" <<'EOF'
 ## Что меняется
 - skill-id и каталог: `sprint-crew` → `scrum-crew`
@@ -380,29 +380,29 @@ gh pr view --repo seshmonke/scrum-crew --json number,title,url,state
 ### Task 6: Переименовать локальный каталог и перевести сессию
 
 **Files:**
-- Move: `/home/frozenpunk/sprint-crew` → `/home/frozenpunk/scrum-crew`
+- Move: `<home>/sprint-crew` → `<home>/scrum-crew`
 - Session cwd.
 
 **Interfaces:**
 - Consumes: PR из Task 5.
 - Produces: локальный каталог и cwd сессии указывают на `scrum-crew`.
 
-- [ ] **Step 1: Перевести сессию в `/tmp/opencode`**
+- [ ] **Step 1: Перевести сессию в `<tmp>/opencode`**
 
-Вызвать `tools.opencode.session_move({ directory: "/tmp/opencode" })` и
+Вызвать `tools.opencode.session_move({ directory: "<tmp>/opencode" })` и
 дождаться безопасной границы. Не запускать в этом же вызове команды,
 зависящие от нового каталога.
 
 - [ ] **Step 2: Переименовать каталог**
 
 ```bash
-cd /home/frozenpunk
+cd <home>
 mv sprint-crew scrum-crew
 ```
 
 - [ ] **Step 3: Перевести сессию в новый каталог**
 
-Вызвать `tools.opencode.session_move({ directory: "/home/frozenpunk/scrum-crew" })`.
+Вызвать `tools.opencode.session_move({ directory: "<home>/scrum-crew" })`.
 
 - [ ] **Step 4: Проверить**
 
@@ -412,7 +412,7 @@ git status --short --branch
 git remote get-url origin
 ```
 
-Expected: `/home/frozenpunk/scrum-crew`, ветка `task/rename-scrum-crew`,
+Expected: `<home>/scrum-crew`, ветка `task/rename-scrum-crew`,
 remote `https://github.com/seshmonke/scrum-crew.git`.
 
 ---

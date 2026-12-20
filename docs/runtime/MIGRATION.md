@@ -3,8 +3,9 @@
 ## v0.10.0 → v0.11.0
 
 Изменения `v0.11.0` обратно совместимы для данных проекта; установка —
-стандартным `install.sh`/`install.cmd` без `--with-scaffold` между
-спринтами.
+стандартным `install.sh` без `--with-scaffold` между спринтами.
+Поддерживаемые платформы — Linux, macOS и WSL2; нативный Windows не
+поддерживается.
 
 1. **Проектные кастомизации.** Если `.opencode/agents/*` или файлы
    `.opencode/skills/scrum-crew/**` правились под проект, до установки
@@ -55,40 +56,24 @@
 - Роли, планирование, OpenSpec, обзор, ретро, закрытие, аудит.
 - Правила контекста, brief frontmatter, durable-артефактов и свежести.
 - Запуск сборки через `crew-loop` и обработка пауз/эскалаций.
-- Явный запрет читать `legacy/`.
 
 Ручной диспатч, worktree, merge train, ретраи, бюджет, STOP и
 восстановление после падения в активном скилле отсутствуют.
 
 ## Где лежит архив
 
-```text
-.opencode/skills/scrum-crew/legacy/
-  README.md
-  0.7.0/
-    SKILL-0.7.0.md
-    VERSION
-    references/
-    assets/
-    scripts/
-    agents/
-    docs/SCHEME-0.7.0.md
-```
-
-Это полный помеченный снимок инструкций ручного режима до `v0.8.0`.
-Файл снимка называется `SKILL-0.7.0.md`, а не `SKILL.md`, чтобы OpenCode и
-другие клиенты не обнаружили архив как активный навык. Активный `SKILL.md`
-не ссылается на архив, кроме строки-запрета. Архив не поддерживается;
-точная история доступна в теге `v0.7.0`.
+Архив инструкций ручного режима до `v0.8.0` удалён из репозитория и
+установочного payload в v0.12. Точная история доступна в git-теге `v0.7.0`;
+активный скилл на неё не ссылается.
 
 ## Установка обновления
 
 Обновление ставится тем же установщиком, что и первичная установка, без
 `--with-scaffold`: он обновляет `.opencode/skills/scrum-crew/` и
-`.opencode/agents/scrum-*.md`, включая `runtime/` и `legacy/`. Файлы
-`.scrum/`, `openspec/`, `docs/` и код проекта не перезаписываются.
+`.opencode/agents/scrum-*.md`. Файлы `.scrum/`, `openspec/`, `docs/` и код
+проекта не перезаписываются.
 
-Ubuntu / macOS / WSL:
+Linux / macOS / WSL2:
 
 ```bash
 git -C /path/to/scrum-crew fetch --tags
@@ -97,25 +82,14 @@ cd /path/to/your-project
 /path/to/scrum-crew/install.sh .
 ```
 
-Windows PowerShell:
-
-```powershell
-git -C C:\path\to\scrum-crew fetch --tags
-git -C C:\path\to\scrum-crew checkout v0.8.0
-cd C:\path\to\your-project
-C:\path\to\scrum-crew\install.cmd -Target .
-```
-
 Проверьте установку:
 
 ```bash
 cat .opencode/skills/scrum-crew/VERSION
 node .opencode/skills/scrum-crew/runtime/src/cli.ts --help
-test ! -e .opencode/skills/scrum-crew/legacy/0.7.0/SKILL.md
 ```
 
-Версия должна быть `0.8.0`, в архиве не должно быть файла с именем
-`SKILL.md`.
+Версия должна быть `0.8.0`.
 
 ### Удаление устаревших активных файлов
 
@@ -189,13 +163,11 @@ rm -rf .opencode/skills/sprint-crew   # если осталась старая �
   (`crew-loop stop` или `.scrum/STOP`), переключите клон scrum-crew на
   тег `v0.7.0` и повторно запустите установщик без `--with-scaffold`.
   Удалите новые активные файлы, которых не было в `v0.7.0`, если они
-  мешают: `assets/review-task.md`; архив `legacy/` можно оставить или
-  удалить вручную.
+  мешают: `assets/review-task.md`.
 - **Данные проекта:** `.scrum/state.json`, `board.json`, `events.jsonl`
   совместимы; задачи, выполненные рантаймом, остаются в истории.
-- **Ручной режим:** не поддерживается. Инструкции `0.7.0` доступны в
-  `legacy/0.7.0` только для истории и ручного чтения; активный агент их не
-  использует.
+- **Ручной режим:** не поддерживается. История инструкций `0.7.0` доступна
+  в git-теге `v0.7.0`.
 
 Рантайм не меняет `openspec/specs/` и не переписывает историю main, поэтому
 откат не требует миграции кода или спек.

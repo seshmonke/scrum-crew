@@ -21,7 +21,7 @@ frontmatter: сейчас `name: Sprint Crew` содержит пробел и �
   `template/AGENTS.md`, `template/docs/quality/audits/README.md`,
   `README.md`, `docs/` (DESIGN, DECISIONS, RAPTOR-SKILL, evidence).
 - GitHub-репозиторий `seshmonke/sprint-crew` → `seshmonke/scrum-crew`;
-  remote URL и локальный каталог `/home/frozenpunk/scrum-crew`.
+  remote URL и локальный каталог `<home>/scrum-crew`.
 - Решение фиксируется как D16 в `docs/DECISIONS.md`.
 
 ## Чего не трогаем
@@ -78,7 +78,7 @@ frontmatter: сейчас `name: Sprint Crew` содержит пробел и �
 - В установленных проектах останется старая папка — лечится миграционной
   заметкой и предупреждением установщика.
 - Переименование локального каталога ломает cwd текущей сессии — сначала
-  переводим сессию в `/tmp/opencode`, затем переименовываем и
+  переводим сессию в `<tmp>/opencode`, затем переименовываем и
   возвращаемся в новый каталог.
 - Rebase quality-веток может конфликтовать из-за смены пути — решается
   вручную после merge rename-PR.

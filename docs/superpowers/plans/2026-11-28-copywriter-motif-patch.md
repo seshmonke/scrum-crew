@@ -36,11 +36,11 @@
 
 - [x] **Step 1: Собрать корпус**
 
-Записать четыре текста в `/tmp/opencode/motif-corpus/`: расстояние, бессознательное, The Finals, Bleach.
+Записать четыре текста в `<tmp>/opencode/motif-corpus/`: расстояние, бессознательное, The Finals, Bleach.
 
 - [x] **Step 2: Показать повтор**
 
-Run: `grep -RIn "пауза\|паузы\|паузе" /tmp/opencode/motif-corpus`
+Run: `grep -RIn "пауза\|паузы\|паузе" <tmp>/opencode/motif-corpus`
 Expected: совпадения в трёх текстах.
 
 - [x] **Step 3: Записать вывод**
@@ -69,12 +69,12 @@ Expected: exit 0.
 
 - [x] **Step 3: Проверить на корпусе**
 
-Run: `bash .opencode/skills/scrum-crew/scripts/motif-check.sh /tmp/opencode/motif-corpus/bleach.md /tmp/opencode/motif-corpus`
+Run: `bash .opencode/skills/scrum-crew/scripts/motif-check.sh <tmp>/opencode/motif-corpus/bleach.md <tmp>/opencode/motif-corpus`
 Expected: `MOTIF: "пауза"` и exit 1.
 
 - [x] **Step 4: Проверить на чистом тексте**
 
-Создать текст без слов watchlist. Run: `motif-check.sh clean.md /tmp/opencode/motif-corpus`
+Создать текст без слов watchlist. Run: `motif-check.sh clean.md <tmp>/opencode/motif-corpus`
 Expected: exit 0.
 
 ---
@@ -151,7 +151,7 @@ Expected: `0.6.1`.
 
 - [x] **Step 2: Проверить**
 
-Run: `bash .opencode/skills/scrum-crew/scripts/motif-check.sh <new-text> /tmp/opencode/motif-corpus`
+Run: `bash .opencode/skills/scrum-crew/scripts/motif-check.sh <new-text> <tmp>/opencode/motif-corpus`
 Expected: exit 0.
 
 - [x] **Step 3: Записать**
@@ -164,7 +164,7 @@ Expected: exit 0.
 
 - [ ] **Step 1: Проверить всё**
 
-`git diff --check`, `bash -n` обоих скриптов, `slop-check` на GREEN, `motif-check` на GREEN, установка в `/tmp/opencode/install-test`.
+`git diff --check`, `bash -n` обоих скриптов, `slop-check` на GREEN, `motif-check` на GREEN, установка в `<tmp>/opencode/install-test`.
 
 - [ ] **Step 2: Коммит**
 

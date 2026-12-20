@@ -2,8 +2,7 @@
 
 Карта, не склад. Детали — в `references/` скилла и `docs/runtime/`. Сборку
 задач исполняет `crew-loop`; активный скилл ведёт Init, планирование и
-церемонии. Ручной режим до v0.8.0 — архив в
-`.opencode/skills/scrum-crew/legacy/0.7.0/`, активным агентом не читается.
+церемонии. Поддерживаемые платформы — Linux, macOS и WSL2.
 
 ## 1. Вход и контекст
 
@@ -98,7 +97,6 @@ sequenceDiagram
 | Security review | `.scrum/reviews/NN-<task>-security-r<n>.md` | security-reviewer |
 | Обзор спринта | `.scrum/sprints/NN/review.md` | SM/PO |
 | Поведение | `openspec/specs/`, `openspec/changes/` | PO/Architect/QA |
-| Архив ручного режима | `.opencode/skills/scrum-crew/legacy/0.7.0/` | не читать |
 
 ## 5. Гейты
 
@@ -124,7 +122,6 @@ sequenceDiagram
 ## 7. Что не читать
 
 - `events.jsonl` как нарратив — только `tail`/`grep` по событию.
-- `legacy/` — архив ручного режима до v0.8.0.
 - Весь репозиторий, чужие task-папки, старые спринты.
 - `/tmp`, чат и логи сессий как источник истины.
 - Копии метрик, размеров и API — читай источник.

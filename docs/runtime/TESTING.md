@@ -137,12 +137,10 @@ node /path/to/scrum-crew/.opencode/skills/scrum-crew/runtime/src/cli.ts run --sp
   строк;
 - относительные Markdown-ссылки в `SKILL.md`, `references/` и карточках
   агентов ведут на существующие файлы;
-- активные references, assets и агенты не ссылаются на `legacy/`,
+- активные references, assets и агенты не ссылаются на удалённый архив,
   `references/orchestrator.md`, `assets/pr.md`, `assets/task.md` и старый
   путь review без раунда;
-- в `legacy/` нет файла с именем `SKILL.md`, есть `legacy/README.md` и
-  снимок `legacy/0.7.0/SKILL-0.7.0.md`;
-- каждый архивный Markdown-файл содержит баннер `ARCHIVED`.
+- удалённые архив и Windows-установщики отсутствуют в репозитории.
 
 ## Покрытие сценариев
 
@@ -251,8 +249,8 @@ fixture-прогоне:
   выше; серверные тесты проверяют только отдачу статики и снимок.
 - Реальный GitHub API и `gh`: проверяется только fake-скрипт с теми же
   аргументами.
-- Windows-пути и `taskkill`: код содержит ветку для Windows, тесты идут на
-  Linux.
+- Нативный Windows не поддерживается с v0.12; тесты идут на Linux, а
+  совместимость WSL2 обеспечивается Linux-путём. macOS проверяется в CI.
 - Реальный сетевой таймаут OpenCode-сервера. Таймаут процесса и остановка
   группы процессов проверяются через fake `sleepMs`.
 
