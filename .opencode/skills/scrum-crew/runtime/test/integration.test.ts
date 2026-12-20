@@ -539,3 +539,37 @@ test("STOP file stops the run and blocks validate", () => {
   assert.equal(stopped.status, 3);
   assert.match(stopped.stderr, /\.scrum\/STOP/);
 });
+
+test("zero budget limit blocks spending before any agent step", () => {
+  const project = copyFixture((dir) => {
+    editFile(dir, ".scrum/loop.json", (content) => {
+      const config = JSON.parse(content) as { limits: Record<string, unknown> };
+      config.limits.maxTaskTokens = 0;
+      return `${JSON.stringify(config, null, 2)}\n`;
+    });
+  });
+  const result = runCli(project, ["run", "--sprint", "1"]);
+  assert.equal(result.status, 6, result.stderr + result.stdout);
+  const events = readFileSync(join(project, ".scrum/events.jsonl"), "utf8");
+  assert.equal(events.includes("worker_finished"), false);
+  assert.equal(existsSync(join(project, "src/answer.mjs")), false);
+});
+
+test("sprint budget limit is enforced and by_role is populated", () => {
+  const project = copyFixture((dir) => {
+    editFile(dir, ".scrum/budget.json", (content) => {
+      const budget = JSON.parse(content) as Record<string, unknown>;
+      budget.sprint_limit_tokens = 50;
+      return `${JSON.stringify(budget, null, 2)}\n`;
+    });
+  });
+  const result = runCli(project, ["run", "--sprint", "1"]);
+  assert.equal(result.status, 6, result.stderr + result.stdout);
+  const status = JSON.parse(runCli(project, ["status", "--json"]).stdout) as {
+    active_run: { pause: { reason: string } };
+  };
+  assert.equal(status.active_run.pause.reason, "budget");
+  const budget = readJson<{ by_role: Record<string, { tokens: number; cost_usd: number }> }>(project, ".scrum/budget.json");
+  assert.equal(budget.by_role.worker?.tokens, 100);
+  assert.equal(budget.by_role.worker?.cost_usd, 0.01);
+});

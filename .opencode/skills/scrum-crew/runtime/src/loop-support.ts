@@ -51,6 +51,7 @@ export function ensureRunCompat(run: RunState): void {
   run.extensions ??= emptyExtensions();
   run.merge ??= null;
   run.briefHash ??= null;
+  run.usage.byRole ??= {};
 }
 
 export function briefIntegrityIssue(ctx: LoopContext): string | null {
@@ -121,6 +122,7 @@ export function newRunState(id: string, sprint: number, config: LoopConfig, maxT
       taskTokens: null,
       taskCostUsd: null,
       byTask: {},
+      byRole: {},
       usageMissing: false,
     },
     processedTasks: [],
@@ -226,6 +228,12 @@ export function addUsage(ctx: LoopContext, result: AgentRunResult, role: string)
   ctx.run.usage.costUsd = addNullable(ctx.run.usage.costUsd, result.usage.costUsd);
   ctx.run.usage.taskTokens = addNullable(ctx.run.usage.taskTokens, result.usage.tokens);
   ctx.run.usage.taskCostUsd = addNullable(ctx.run.usage.taskCostUsd, result.usage.costUsd);
+  const byRole = ctx.run.usage.byRole ?? (ctx.run.usage.byRole = {});
+  const previousRole = byRole[role] ?? emptyUsage();
+  byRole[role] = {
+    tokens: addNullable(previousRole.tokens, result.usage.tokens),
+    costUsd: addNullable(previousRole.costUsd, result.usage.costUsd),
+  };
   if (ctx.run.taskId) {
     const previous = ctx.run.usage.byTask[ctx.run.taskId] ?? emptyUsage();
     ctx.run.usage.byTask[ctx.run.taskId] = {
@@ -241,14 +249,24 @@ export function addUsage(ctx: LoopContext, result: AgentRunResult, role: string)
 export function budgetThresholdExceeded(ctx: LoopContext): string | null {
   const limits = ctx.config.limits;
   const ratio = limits.pauseAtBudgetRatio;
+  let budget: { sprint_limit_usd: number | null; sprint_limit_tokens: number | null } | null = null;
+  try {
+    budget = ctx.store.readBudget();
+  } catch {
+    budget = null;
+  }
   const checks: [string, number | null, number | null][] = [
     ["run tokens", ctx.run.usage.tokens, limits.maxRunTokens],
     ["run cost", ctx.run.usage.costUsd, limits.maxRunCostUsd],
     ["task tokens", ctx.run.usage.taskTokens, limits.maxTaskTokens],
     ["task cost", ctx.run.usage.taskCostUsd, limits.maxTaskCostUsd],
+    ["sprint tokens", ctx.run.usage.tokens, budget?.sprint_limit_tokens ?? null],
+    ["sprint cost", ctx.run.usage.costUsd, budget?.sprint_limit_usd ?? null],
   ];
   for (const [name, used, limit] of checks) {
-    if (used !== null && limit !== null && limit > 0 && used >= limit * ratio) {
+    if (limit === null) continue;
+    if (limit === 0) return `${name} limit is 0 (spending disabled)`;
+    if (used !== null && used >= limit * ratio) {
       return `${name} reached ${used} of ${limit} (threshold ${Math.round(ratio * 100)}%)`;
     }
   }

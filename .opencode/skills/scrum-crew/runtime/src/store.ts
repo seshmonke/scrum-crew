@@ -7,7 +7,9 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  readSync,
   rmSync,
+  statSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
@@ -93,6 +95,7 @@ export class Store {
   readonly mapPath: string;
   readonly configPath: string;
   readonly lockPath: string;
+  private eventsState: { size: number; mtimeMs: number } | null = null;
 
   constructor(root: string) {
     this.root = resolve(root);
@@ -248,8 +251,7 @@ export class Store {
   }
 
   appendEvent(event: Omit<EventRecord, "ts" | "actor"> & { ts?: string }): EventRecord {
-    ensureDir(dirname(this.eventsPath));
-    this.repairEventsTail();
+    this.ensureEventsReady();
     const sanitizeValue = (value: unknown): unknown => {
       if (typeof value === "string") return sanitizeLocalPaths(value, [this.root, tmpdir()]);
       if (Array.isArray(value)) return value.map((entry) => sanitizeValue(entry));
@@ -275,28 +277,51 @@ export class Store {
     } finally {
       closeSync(fd);
     }
+    const next = statSync(this.eventsPath);
+    this.eventsState = { size: next.size, mtimeMs: next.mtimeMs };
     return record;
   }
 
-  private repairEventsTail(): void {
+  private ensureEventsReady(): void {
+    ensureDir(dirname(this.eventsPath));
     if (!existsSync(this.eventsPath)) {
-      writeFileSync(this.eventsPath, "", { flag: "a" });
+      writeFileSync(this.eventsPath, "");
+      const created = statSync(this.eventsPath);
+      this.eventsState = { size: created.size, mtimeMs: created.mtimeMs };
+      return;
+    }
+    const stat = statSync(this.eventsPath);
+    if (this.eventsState && this.eventsState.size === stat.size && this.eventsState.mtimeMs === stat.mtimeMs) {
+      return;
+    }
+    if (stat.size === 0) {
+      this.eventsState = { size: 0, mtimeMs: stat.mtimeMs };
+      return;
+    }
+    const fd = openSync(this.eventsPath, "r");
+    const last = Buffer.alloc(1);
+    try {
+      readSync(fd, last, 0, 1, stat.size - 1);
+    } finally {
+      closeSync(fd);
+    }
+    if (last[0] === 0x0a) {
+      this.eventsState = { size: stat.size, mtimeMs: stat.mtimeMs };
       return;
     }
     const text = readFileSync(this.eventsPath, "utf8");
-    if (text === "" || text.endsWith("\n")) return;
     const lastNewline = text.lastIndexOf("\n");
     const tail = text.slice(lastNewline + 1);
+    let repaired = text.slice(0, lastNewline + 1);
     try {
       const parsed = JSON.parse(tail) as unknown;
-      if (typeof parsed === "object" && parsed !== null) {
-        writeFileSync(this.eventsPath, `${text}\n`);
-        return;
-      }
+      if (typeof parsed === "object" && parsed !== null) repaired = `${text}\n`;
     } catch {
       // Truncate only an incomplete trailing record.
     }
-    writeFileSync(this.eventsPath, text.slice(0, lastNewline + 1));
+    atomicWriteFileSync(this.eventsPath, repaired);
+    const after = statSync(this.eventsPath);
+    this.eventsState = { size: after.size, mtimeMs: after.mtimeMs };
   }
 
   resolveBoardBrief(task: BoardTask): string {
@@ -568,7 +593,15 @@ export class Store {
       sprint_limit_tokens: existing?.sprint_limit_tokens ?? null,
       spent_usd: run.usage.costUsd ?? 0,
       spent_tokens: run.usage.tokens ?? 0,
-      by_role: existing?.by_role ?? {},
+      by_role:
+        run.usage.byRole && Object.keys(run.usage.byRole).length > 0
+          ? Object.fromEntries(
+              Object.entries(run.usage.byRole).map(([role, usage]) => [
+                role,
+                { tokens: usage.tokens, cost_usd: usage.costUsd },
+              ]),
+            )
+          : (existing?.by_role ?? {}),
       by_task: Object.fromEntries(
         Object.entries(run.usage.byTask).map(([task, usage]) => [task, { tokens: usage.tokens, cost_usd: usage.costUsd }]),
       ),

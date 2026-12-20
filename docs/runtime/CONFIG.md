@@ -31,15 +31,18 @@
 | `maxReviewRounds` | integer > 0 | `3` | максимум раундов ревью |
 | `maxTaskMinutes` | number > 0 | `60` | лимит активного времени задачи; паузы и ожидание владельца не учитываются, ручной `resume`/`answer` открывает новое окно |
 | `commandTimeoutMinutes` | number > 0 | `30` | таймаут `verify`, setup, RED-пробы и OpenSpec |
-| `maxTaskTokens` | number ≥ 0 \| null | `null` | лимит токенов на задачу |
-| `maxRunTokens` | number ≥ 0 \| null | `null` | лимит токенов на ран |
-| `maxTaskCostUsd` | number ≥ 0 \| null | `null` | лимит стоимости на задачу, USD |
-| `maxRunCostUsd` | number ≥ 0 \| null | `null` | лимит стоимости на ран, USD |
+| `maxTaskTokens` | number ≥ 0 \| null | `null` | лимит токенов на задачу; `0` запрещает траты и останавливает ран до первого агентного шага |
+| `maxRunTokens` | number ≥ 0 \| null | `null` | лимит токенов на ран; `0` запрещает траты и останавливает ран до первого агентного шага |
+| `maxTaskCostUsd` | number ≥ 0 \| null | `null` | лимит стоимости на задачу, USD; `0` запрещает траты |
+| `maxRunCostUsd` | number ≥ 0 \| null | `null` | лимит стоимости на ран, USD; `0` запрещает траты |
 | `pauseAtBudgetRatio` | number (0, 1] | `0.9` | доля лимита, при достижении которой ран ставится на паузу |
 | `maxCiRedCycles` | integer > 0 | `2` | сколько раз красный CI возвращает задачу в FIXING до остановки; каждый автоматический CI-цикл добавляет отдельные attempt и review round, ручной `resume` после `ci_red` явно добавляет ещё один цикл |
 
-При отсутствии usage от адаптера токенные и стоимостные лимиты не
-применяются; пишется `budget_warning` и `usage_missing: true`.
+Лимиты проверяются до и после агентного шага. Дополнительно учитываются
+`sprint_limit_tokens`/`sprint_limit_usd` из `.scrum/budget.json`; расход по
+ролям пишется в `budget.json.by_role` и `run.json.usage.byRole`. При
+отсутствии usage от адаптера токенные и стоимостные лимиты не применяются;
+пишется `budget_warning` и `usage_missing: true`.
 
 ## `wip`
 

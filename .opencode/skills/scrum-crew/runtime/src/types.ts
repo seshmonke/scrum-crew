@@ -198,6 +198,7 @@ export interface RunState {
     taskTokens: number | null;
     taskCostUsd: number | null;
     byTask: Record<string, Usage>;
+    byRole?: Record<string, Usage>;
     usageMissing: boolean;
   };
   processedTasks: string[];

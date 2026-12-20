@@ -2,6 +2,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ReviewMeta } from "./types.ts";
+import { EXIT } from "./loop-context.ts";
 import type { LoopContext } from "./loop-context.ts";
 import {
   artifactPrefix,
@@ -20,10 +21,12 @@ import { changedNames, commitStaged, numstat, revParse, stageAll } from "./git.t
 import { reviewPrompt } from "./loop-prompts.ts";
 import {
   briefIntegrityIssue,
+  budgetThresholdExceeded,
   checkStagedPublicRules,
   effectiveLimit,
   event,
   handleLimit,
+  pauseRun,
   persist,
   runAgent,
   setPhase,
@@ -313,6 +316,11 @@ export async function handleReviewing(ctx: LoopContext): Promise<number | null> 
   updateTask(ctx, taskId, { status: "approved", reason: null });
   setPhase(ctx, "MERGING");
   ctx.run.lastError = null;
+  const postBudget = budgetThresholdExceeded(ctx);
+  if (postBudget) {
+    event(ctx, "budget_paused", { reason: postBudget, phase: "MERGING" });
+    return pauseRun(ctx, "budget", { detail: postBudget }, EXIT.BUDGET);
+  }
   persist(ctx);
   return null;
 }

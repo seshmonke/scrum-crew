@@ -192,6 +192,9 @@ export function validateRunValue(value: unknown): string[] {
       }
     }
     if (!isObject(value.usage.byTask)) errors.push("run.json: usage.byTask must be an object");
+    if (value.usage.byRole !== undefined && !isObject(value.usage.byRole)) {
+      errors.push("run.json: usage.byRole must be an object");
+    }
     if (typeof value.usage.usageMissing !== "boolean") errors.push("run.json: usage.usageMissing must be boolean");
   }
   if (!Array.isArray(value.processedTasks) || !value.processedTasks.every((entry) => isString(entry) && isSafeId(entry))) {

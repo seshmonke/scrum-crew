@@ -40,6 +40,7 @@ export interface ProcessOptions {
   stderrPath?: string;
   stdinText?: string;
   maxBufferBytes?: number;
+  maxLogBytes?: number;
 }
 
 function killTree(pid: number | undefined): void {
@@ -79,6 +80,9 @@ export function runProcess(options: ProcessOptions): Promise<CommandResult> {
   return new Promise((resolveResult) => {
     const args = options.args ?? [];
     const maxBytes = options.maxBufferBytes ?? 4 * 1024 * 1024;
+    const maxLogBytes = options.maxLogBytes ?? 16 * 1024 * 1024;
+    const logBytes = { stdout: 0, stderr: 0 };
+    const logTruncated = { stdout: false, stderr: false };
     let stdout = "";
     let stderr = "";
     let timedOut = false;
@@ -100,10 +104,21 @@ export function runProcess(options: ProcessOptions): Promise<CommandResult> {
       stdoutFd = null;
       stderrFd = null;
     };
-    const writeLog = (fd: number | null, chunk: Buffer): void => {
-      if (fd === null) return;
+    const writeLog = (kind: "stdout" | "stderr", fd: number | null, chunk: Buffer): void => {
+      if (fd === null || logTruncated[kind]) return;
       try {
+        const remaining = Math.max(0, maxLogBytes - logBytes[kind]);
+        if (chunk.length > remaining) {
+          if (remaining > 0) {
+            writeAll(fd, chunk.subarray(0, remaining));
+            logBytes[kind] += remaining;
+          }
+          writeAll(fd, Buffer.from("\n[log truncated]\n"));
+          logTruncated[kind] = true;
+          return;
+        }
         writeAll(fd, chunk);
+        logBytes[kind] += chunk.length;
       } catch {
         // a log write failure must not take down the control loop
       }
@@ -154,16 +169,19 @@ export function runProcess(options: ProcessOptions): Promise<CommandResult> {
     }
 
     const append = (current: string, chunk: Buffer): string => {
-      if (Buffer.byteLength(current, "utf8") >= maxBytes) return current;
-      return `${current}${chunk.toString("utf8")}`;
+      const used = Buffer.byteLength(current, "utf8");
+      if (used >= maxBytes) return current;
+      const remaining = maxBytes - used;
+      const piece = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
+      return `${current}${piece.toString("utf8")}`;
     };
     child.stdout?.on("data", (chunk: Buffer) => {
       stdout = append(stdout, chunk);
-      writeLog(stdoutFd, chunk);
+      writeLog("stdout", stdoutFd, chunk);
     });
     child.stderr?.on("data", (chunk: Buffer) => {
       stderr = append(stderr, chunk);
-      writeLog(stderrFd, chunk);
+      writeLog("stderr", stderrFd, chunk);
     });
     if (options.stdinText !== undefined) {
       child.stdin?.end(options.stdinText);

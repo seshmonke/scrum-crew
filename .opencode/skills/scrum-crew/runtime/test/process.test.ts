@@ -79,3 +79,20 @@ test("runProcess truncates log files at start and preserves raw UTF-8 bytes spli
   assert.equal(log, '{"t":"привет"}\n');
   assert.equal(log.includes("stale output"), false);
 });
+
+test("runProcess caps streamed log files and marks truncation", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "crew-loop-process-"));
+  const stdoutPath = join(dir, "capped.stdout.log");
+  const script = "process.stdout.write('x'.repeat(5000));";
+  const result = await runProcess({
+    command: process.execPath,
+    args: ["-e", script],
+    cwd: dir,
+    stdoutPath,
+    maxLogBytes: 256,
+  });
+  assert.equal(result.exitCode, 0);
+  const log = readFileSync(stdoutPath, "utf8");
+  assert.ok(log.length < 400, `log must be bounded, got ${log.length}`);
+  assert.match(log, /\[log truncated\]/);
+});

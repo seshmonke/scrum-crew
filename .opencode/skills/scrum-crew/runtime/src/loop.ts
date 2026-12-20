@@ -188,6 +188,12 @@ async function handleWorkerPhase(ctx: LoopContext, phase: "WORKING" | "FIXING"):
       ctx.run.pendingAnswer = null;
     }
     ctx.run.lastError = null;
+    const postBudget = budgetThresholdExceeded(ctx);
+    if (postBudget) {
+      event(ctx, "budget_paused", { reason: postBudget, phase: "VERIFYING" });
+      setPhase(ctx, "VERIFYING");
+      return pauseRun(ctx, "budget", { detail: postBudget }, EXIT.BUDGET);
+    }
     setPhase(ctx, "VERIFYING");
     persist(ctx);
     return null;
