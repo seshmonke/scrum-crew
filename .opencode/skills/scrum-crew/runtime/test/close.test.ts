@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { copyFixture, editFile, runCli } from "./helpers/fixture.ts";
 
@@ -10,12 +10,14 @@ function writeFile(dir: string, path: string, content: string): void {
   writeFileSync(full, content);
 }
 
-function completedFixture(options: { change?: string; tasksMd?: string } = {}): string {
+function completedFixture(options: { change?: string; tasksMd?: string; tier?: string } = {}): string {
   return copyFixture((dir) => {
     const change = options.change ?? "No spec change: fixture";
-    editFile(dir, ".scrum/sprints/01/tasks/01.1/brief.md", (content) =>
-      content.replace('change: "No spec change: fixture"', `change: "${change}"`),
-    );
+    editFile(dir, ".scrum/sprints/01/tasks/01.1/brief.md", (content) => {
+      let next = content.replace('change: "No spec change: fixture"', `change: "${change}"`);
+      if (options.tier) next = next.replace("tier: T1", `tier: ${options.tier}`);
+      return next;
+    });
     editFile(dir, ".scrum/board.json", (content) => {
       const board = JSON.parse(content) as { tasks: Array<Record<string, unknown>> };
       if (board.tasks[0]) {
@@ -118,6 +120,52 @@ test("close validator blocks unchecked tasks without a registered residual PBI",
   const passed = runCli(fixed, ["close", "--sprint", "1", "--dry-run"]);
   assert.equal(passed.status, 0, passed.stderr + passed.stdout);
   assert.match(passed.stdout, /close check: OK/);
+});
+
+test("close validator requires an APPROVE review and T2 security approval", () => {
+  const noReview = completedFixture();
+  rmSync(join(noReview, ".scrum/reviews/01-01.1-r1.md"));
+  const missing = runCli(noReview, ["close", "--sprint", "1", "--dry-run"]);
+  assert.equal(missing.status, 3, missing.stderr + missing.stdout);
+  assert.match(missing.stderr, /review artifact missing/);
+
+  const rejected = completedFixture();
+  writeFile(
+    rejected,
+    ".scrum/reviews/01-01.1-r1.md",
+    "---\ntask: \"01.1\"\nverdict: REQUEST_CHANGES\npr: null\nround: 1\nreviewer: \"scrum-reviewer\"\nblocking:\n  - severity: P2\n    file: src/answer.mjs:1\n    finding: \"Not fixed.\"\n---\n\n# Review\n",
+  );
+  const changesRequested = runCli(rejected, ["close", "--sprint", "1", "--dry-run"]);
+  assert.equal(changesRequested.status, 3, changesRequested.stderr + changesRequested.stdout);
+  assert.match(changesRequested.stderr, /REQUEST_CHANGES, expected APPROVE/);
+
+  const t2 = completedFixture({ tier: "T2" });
+  const missingSecurity = runCli(t2, ["close", "--sprint", "1", "--dry-run"]);
+  assert.equal(missingSecurity.status, 3, missingSecurity.stderr + missingSecurity.stdout);
+  assert.match(missingSecurity.stderr, /security review artifact missing/);
+  writeFile(
+    t2,
+    ".scrum/reviews/01-01.1-security-r1.md",
+    "---\ntask: \"01.1\"\nverdict: APPROVE\npr: null\nround: 1\nreviewer: \"scrum-security-reviewer\"\nblocking: []\n---\n\n# Security review\n\nApproved.\n",
+  );
+  const passed = runCli(t2, ["close", "--sprint", "1", "--dry-run"]);
+  assert.equal(passed.status, 0, passed.stderr + passed.stdout);
+});
+
+test("close validator reports missing README and unknown trace rows", () => {
+  const missingReadme = completedFixture();
+  rmSync(join(missingReadme, ".scrum/README.md"));
+  const missing = runCli(missingReadme, ["close", "--sprint", "1", "--dry-run"]);
+  assert.equal(missing.status, 3, missing.stderr + missing.stdout);
+  assert.match(missing.stderr, /\.scrum\/README\.md not found/);
+
+  const extraRow = completedFixture();
+  editFile(extraRow, ".scrum/sprints/01/sprint.md", (content) =>
+    `${content}\n| 99.9 | [brief](tasks/99.9/brief.md) | — | — | — | — | done |\n`,
+  );
+  const extra = runCli(extraRow, ["close", "--sprint", "1", "--dry-run"]);
+  assert.equal(extra.status, 3, extra.stderr + extra.stdout);
+  assert.match(extra.stderr, /unknown task 99\.9/);
 });
 
 test("close validator reports broken links in sprint map and sprint file", () => {
