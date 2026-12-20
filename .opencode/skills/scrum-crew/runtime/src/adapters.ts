@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { LoopConfig, Usage } from "./types.ts";
-import { runProcess } from "./process.ts";
+import { runProcess, sanitizedEnv } from "./process.ts";
 import { agentLogName } from "./activity.ts";
 import { ensureDir, errorMessage, padSprint, safeJoin, sleep } from "./util.ts";
 
@@ -191,23 +191,6 @@ export class FakeAgentRunner implements AgentRunner {
       error: message,
     };
   }
-}
-
-function sanitizedEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const key of [
-    "GH_TOKEN",
-    "GITHUB_TOKEN",
-    "GH_ENTERPRISE_TOKEN",
-    "GITHUB_ENTERPRISE_TOKEN",
-    "GIT_ASKPASS",
-    "SSH_ASKPASS",
-    "SSH_AUTH_SOCK",
-  ]) {
-    delete env[key];
-  }
-  env.GIT_TERMINAL_PROMPT = "0";
-  return env;
 }
 
 function findObjectWithUsage(value: unknown, depth = 0): { cost?: unknown; tokens?: unknown; agent?: unknown } | null {

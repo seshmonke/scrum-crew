@@ -15,7 +15,7 @@ import {
   worktreeRemove,
 } from "./git.ts";
 import { parseReview } from "./schemas.ts";
-import { runProcess } from "./process.ts";
+import { runProcess, sanitizedEnv } from "./process.ts";
 import {
   atomicWriteFileSync,
   ensureDir,
@@ -216,7 +216,7 @@ export async function runRedProbe(options: RedProbeOptions): Promise<RedProbeRes
         command,
         shell: true,
         cwd: options.tempDir,
-        env: { ...options.env, CREW_LOOP_TEST_FILES: options.testFiles.join(" ") },
+        env: sanitizedEnv({ ...options.env, CREW_LOOP_TEST_FILES: options.testFiles.join(" ") }),
         timeoutMs: options.timeoutMs,
         shouldStop: options.shouldStop,
       });

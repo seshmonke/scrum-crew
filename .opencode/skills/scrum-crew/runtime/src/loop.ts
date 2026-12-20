@@ -63,7 +63,7 @@ import {
 import { GitHubClient } from "./github.ts";
 import { assertTransition } from "./machine.ts";
 import { rolePrompt } from "./roles.ts";
-import { runProcess } from "./process.ts";
+import { runProcess, sanitizedEnv } from "./process.ts";
 import { parseReview } from "./schemas.ts";
 import {
   atomicWriteFileSync,
@@ -816,7 +816,7 @@ async function verifyOnce(
     command,
     shell: true,
     cwd,
-    env: process.env,
+    env: sanitizedEnv(),
     timeoutMs: ctx.config.limits.commandTimeoutMinutes * 60_000,
     shouldStop: shouldStopFile(ctx.store),
   });
@@ -928,7 +928,7 @@ async function handleVerifying(ctx: LoopContext): Promise<number | null> {
         timeoutMs: ctx.config.limits.commandTimeoutMinutes * 60_000,
         expectedPattern: ctx.config.gates.redProbeExpectedPattern,
         evidencePath: redPath,
-        env: process.env,
+        env: sanitizedEnv(),
         shouldStop: shouldStopFile(ctx.store),
       });
       ctx.store.checkpointTask(ctx.run.id, taskId, taskDir);
@@ -1457,7 +1457,7 @@ async function prepareTask(ctx: LoopContext): Promise<number | null> {
       command,
       shell: true,
       cwd: worktree,
-      env: process.env,
+      env: sanitizedEnv(),
       timeoutMs: ctx.config.limits.commandTimeoutMinutes * 60_000,
       shouldStop: shouldStopFile(ctx.store),
       stdoutPath: join(ctx.store.runLogDir(ctx.run.id, taskId), `setup-${index}.stdout.log`),
@@ -1476,7 +1476,7 @@ async function prepareTask(ctx: LoopContext): Promise<number | null> {
       command: ctx.config.openspec.binary,
       args: ["validate", change, "--strict", "--json"],
       cwd: worktree,
-      env: process.env,
+      env: sanitizedEnv(),
       timeoutMs: ctx.config.limits.commandTimeoutMinutes * 60_000,
       shouldStop: shouldStopFile(ctx.store),
     });

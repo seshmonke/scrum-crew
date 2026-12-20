@@ -4,6 +4,30 @@ import type { CommandResult } from "./types.ts";
 import { ensureDir, errorMessage } from "./util.ts";
 import { dirname } from "node:path";
 
+const SENSITIVE_ENV_KEYS = new Set([
+  "GH_TOKEN",
+  "GITHUB_TOKEN",
+  "GH_ENTERPRISE_TOKEN",
+  "GITHUB_ENTERPRISE_TOKEN",
+  "GIT_ASKPASS",
+  "SSH_ASKPASS",
+  "SSH_AUTH_SOCK",
+]);
+
+export function sanitizedEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value === undefined || SENSITIVE_ENV_KEYS.has(key.toUpperCase())) continue;
+    env[key] = value;
+  }
+  for (const [key, value] of Object.entries(extra)) {
+    if (value === undefined || SENSITIVE_ENV_KEYS.has(key.toUpperCase())) continue;
+    env[key] = value;
+  }
+  env.GIT_TERMINAL_PROMPT = "0";
+  return env;
+}
+
 export interface ProcessOptions {
   command: string;
   args?: string[];
