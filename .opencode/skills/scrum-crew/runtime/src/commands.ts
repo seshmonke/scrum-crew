@@ -136,6 +136,18 @@ export async function validateProject(rootInput: string, forRun = false): Promis
       const sprintPath = store.sprintFile(state.sprint);
       if (!existsSync(sprintPath)) errors.push(`sprint file missing: .scrum/sprints/${padSprint(state.sprint)}/sprint.md`);
     }
+    for (const task of board.tasks) {
+      if (task.status !== "ready") continue;
+      try {
+        const briefPath = store.resolveBoardBrief(task);
+        const meta = parseBrief(readFileSync(briefPath, "utf8"), { requireRole: true });
+        if (meta.task !== task.id || meta.sprint !== task.sprint) {
+          errors.push(`task ${task.id}: brief mismatch`);
+        }
+      } catch (error) {
+        errors.push(`task ${task.id}: ${errorMessage(error)}`);
+      }
+    }
   }
   if (existsSync(join(store.scrumDir, "STOP"))) {
     errors.push(".scrum/STOP exists; remove it before running");
@@ -357,7 +369,7 @@ function candidateTasks(root: string, sprint: number, requestedTask?: string): {
     }
     try {
       const briefPath = store.resolveBoardBrief(task);
-      const meta = parseBrief(readFileSync(briefPath, "utf8"));
+      const meta = parseBrief(readFileSync(briefPath, "utf8"), { requireRole: true });
       if (meta.task !== task.id || meta.sprint !== sprint) {
         errors.push(`brief mismatch for task ${task.id}`);
         continue;
@@ -406,7 +418,7 @@ export async function commandRun(
     console.log(`  github: ${config.github.enabled ? "enabled" : "local"}`);
     console.log(`  plan: ${tasks.length} task(s)`);
     for (const task of tasks) {
-      const brief = parseBrief(readFileSync(new Store(root).resolveBoardBrief(task), "utf8"));
+      const brief = parseBrief(readFileSync(new Store(root).resolveBoardBrief(task), "utf8"), { requireRole: true });
       console.log(`  - ${task.id}: ${task.title}`);
       console.log(`      tier: ${brief.tier}; branch: ${config.git.branchPrefix}${task.id}-${brief.slug}; worktree: ${config.git.worktreeDir}/${task.id}-${brief.slug}`);
       console.log(`      verify: ${brief.tier === "T0" ? config.commands.verifyT0 ?? config.commands.verify : config.commands.verify}`);
@@ -565,14 +577,14 @@ export async function commandAnswer(cwd: string, questionId: string, text: strin
     return EXIT.PAUSED;
   }
   const run = store.readRunState(id);
-  if (run.pause?.reason !== "question" || run.pause.questionId !== questionId) {
+  const requestedId = questionId.replace(/^0+(?=\d)/, "");
+  const pauseId = run.pause?.questionId ?? "";
+  if (run.pause?.reason !== "question" || pauseId.replace(/^0+(?=\d)/, "") !== requestedId) {
     console.error(`crew-loop answer: run ${id} is not waiting for question ${questionId}`);
     return EXIT.PAUSED;
   }
-  const normalized = questionId.replace(/^0+(?=\d)/, "");
-  const file = store.questionPath(questionId) === store.questionPath(normalized)
-    ? store.questionPath(questionId)
-    : store.questionPath(questionId);
+  const canonicalId = pauseId;
+  const file = store.questionPath(canonicalId);
   if (!existsSync(file)) {
     console.error(`crew-loop answer: question file not found: ${toPosix(file)}`);
     return EXIT.VALIDATION;
@@ -584,12 +596,12 @@ export async function commandAnswer(cwd: string, questionId: string, text: strin
     ? current.replace(marker, `${marker}\n\n${safeText}\n`)
     : `${current}\n\n## Ответ\n\n${safeText}\n`;
   atomicWriteFileSync(file, updated);
-  run.pendingAnswer = { id: questionId, answered: true, answer: safeText };
+  run.pendingAnswer = { id: canonicalId, answered: true, answer: safeText };
   run.resumeAfterQuestion = true;
   run.pause = null;
   store.writeRunState(run);
-  store.appendEvent({ run: id, task: run.taskId, type: "question_answered", data: { questionId, artifact: `.scrum/questions/${questionId}.md` } });
-  console.log(`crew-loop answer: recorded answer for question ${questionId}; resuming ${id}`);
+  store.appendEvent({ run: id, task: run.taskId, type: "question_answered", data: { questionId: canonicalId, artifact: `.scrum/questions/${canonicalId}.md` } });
+  console.log(`crew-loop answer: recorded answer for question ${canonicalId}; resuming ${id}`);
   try {
     return await runLoop(root, loadConfig(root), { sprint: run.sprint, resumeRunId: id });
   } catch (error) {

@@ -39,8 +39,10 @@
 8. `openspec validate <change> --strict` по каждому change.
 9. Записать риски, зависимости, `owns:`.
 10. На задачу — durable-папку и `brief.md` по `assets/brief.md` с YAML
-    frontmatter (`task`, `sprint`, `slug`, `tier`, `change`, `owns`,
-    `human_gates`).
+    frontmatter (`task`, `sprint`, `slug`, `tier`, `change`, `role`,
+    `owns`, `human_gates`; `skills` — при необходимости). `role` —
+    машиночитаемая карточка из `references/roles.md`, обязательна для
+    новых `ready`-задач; рантайм передаёт её worker'у.
 11. В `board.json` выставить задачам `status: "ready"`, `sprint`, `brief`,
     `depends_on`. Порядок массива задач — приоритет выбора.
 12. Проверить `crew-loop validate` и
@@ -75,8 +77,10 @@ reviewer, проверяет гейты, ведёт исправления, бю
 наблюдения использовать `crew-loop status`; после завершения run —
 `board.json`, `.scrum/sprints/NN/tasks/<id>/` и `.scrum/reviews/`.
 
-Если worker задал вопрос, рантайм ставит ран на паузу и создаёт
-`.scrum/questions/NN.md`; ответ — `crew-loop answer NN --text "..."`.
+Если worker задал вопрос, он пишет временный `question.md` в task-папке;
+рантайм переносит его в канонический `.scrum/questions/NN.md`, удаляет
+временный файл, сохраняет ссылку в `board.json` и событиях и ставит ран на
+паузу. Ответ — `crew-loop answer NN --text "..."`.
 Human gates из `brief.md` закрываются `crew-loop approve <task-id>`.
 Остановка — `crew-loop stop` или `.scrum/STOP`; продолжение —
 `crew-loop resume`. Подробности — `runtime/README.md`.

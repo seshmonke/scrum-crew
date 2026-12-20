@@ -62,6 +62,7 @@ import {
 } from "./git.ts";
 import { GitHubClient } from "./github.ts";
 import { assertTransition } from "./machine.ts";
+import { rolePrompt } from "./roles.ts";
 import { runProcess } from "./process.ts";
 import { parseReview } from "./schemas.ts";
 import {
@@ -431,7 +432,7 @@ async function selectTask(ctx: LoopContext): Promise<number | null> {
     throw new Error(`task ${requested} is not ready in board.json for sprint ${ctx.run.sprint}`);
   }
   for (const task of filtered) {
-    const meta = ctx.store.loadBrief(task, ctx.run.sprint);
+    const meta = ctx.store.loadBrief(task, ctx.run.sprint, { requireRole: true });
     const missingDeps = (task.depends_on ?? []).filter((dep) => {
       const depTask = ctx.board.tasks.find((entry) => entry.id === dep);
       return !depTask || depTask.status !== "done";
@@ -474,12 +475,25 @@ async function selectTask(ctx: LoopContext): Promise<number | null> {
     ctx.run.resumeAfterQuestion = false;
     updateTask(ctx, task.id, {
       status: "claimed",
-      owner: ctx.config.agent.opencode.workerAgent,
+      owner: meta.role ?? ctx.config.agent.opencode.workerAgent,
       reason: null,
       pr: null,
       branch: null,
+      question: null,
     });
-    event(ctx, "task_picked", { tier: meta.tier, owns: meta.owns, change: meta.change }, task.id);
+    event(
+      ctx,
+      "task_picked",
+      {
+        tier: meta.tier,
+        owns: meta.owns,
+        change: meta.change,
+        role: meta.role ?? null,
+        skills: meta.skills ?? [],
+        agent: ctx.config.agent.opencode.workerAgent,
+      },
+      task.id,
+    );
     persist(ctx);
     return null;
   }
@@ -514,9 +528,11 @@ async function runAgent(ctx: LoopContext, request: Omit<AgentRunRequest, "root" 
 function promptHeader(ctx: LoopContext): string {
   const taskId = ctx.run.taskId ?? "";
   const taskDir = `.scrum/sprints/${padSprint(ctx.run.sprint)}/tasks/${taskId}`;
+  const roleHeading = ctx.brief?.role ? rolePrompt(ctx.brief.role, ctx.brief.skills ?? []) : "";
   return [
     `Ты работаешь в git worktree: ${ctx.run.worktree}`,
     `Задача: ${taskId}. Tier: ${ctx.brief?.tier}. Change: ${ctx.brief?.change}.`,
+    ...(roleHeading ? ["", roleHeading] : []),
     `Прочитай AGENTS.md, .scrum/README.md и ${taskDir}/brief.md.`,
     `Разрешённые пути (owns): ${(ctx.brief?.owns ?? []).join(", ")}.`,
     `Артефакты пиши в ${taskDir}/: report.md, handoff.md, evidence/.`,

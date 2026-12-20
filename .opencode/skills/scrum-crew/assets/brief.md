@@ -4,6 +4,9 @@ sprint: 0
 slug: "<slug>"
 tier: T1
 change: "<change-id | No spec change: причина>"
+role: "<role-slug из references/roles.md>"
+skills:
+  - "<навык/инструмент, если нужен>"
 owns:
   - "path/to/owned/"
 human_gates: []
@@ -18,8 +21,11 @@ human_gates: []
 Frontmatter — машинный контракт `crew-loop`: `task` совпадает с `id` в
 `board.json`, `sprint` — с номером спринта, `slug` — `^[a-z0-9][a-z0-9-]*$`,
 `tier` — `T0 | T1 | T2`, `change` — id OpenSpec change или
-`No spec change: <причина>`, `owns` — непустой список путей (каталог
-заканчивается `/`), `human_gates` — список строк или `[]`.
+`No spec change: <причина>`, `role` — машиночитаемая шляпа из
+`references/roles.md` (обязательна для новых `ready`-задач; старые
+архивные brief'ы без неё читаются), `skills` — необязательный список
+навыков, `owns` — непустой список путей (каталог заканчивается `/`),
+`human_gates` — список строк или `[]`.
 
 ## 1. Objective
 
@@ -67,8 +73,10 @@ Frontmatter — машинный контракт `crew-loop`: `task` совпа
 - `report.md` — по `assets/report.md`.
 - `handoff.md` — по `assets/handoff.md`.
 - `evidence/` — команды, exit code, вывод, RED/GREEN, скриншоты, замеры.
-- `question.md` — если нужно решение человека; рантайм перенесёт его в
-  `.scrum/questions/NN.md`.
+- `question.md` — только сигнал рантайму, если нужно решение человека;
+  рантайм переносит содержимое в канонический `.scrum/questions/NN.md`,
+  удаляет временный файл из worktree и сохраняет ссылку в `board.json` и
+  событиях.
 - PR, commit, push и merge делает рантайм; worker их не создаёт.
 
 ## 8. Tools / sources

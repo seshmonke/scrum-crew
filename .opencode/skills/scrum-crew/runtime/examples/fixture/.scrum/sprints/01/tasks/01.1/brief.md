@@ -4,6 +4,9 @@ sprint: 1
 slug: "answer"
 tier: T1
 change: "No spec change: fixture"
+role: "backend"
+skills:
+  - "tdd"
 owns:
   - "src/"
   - "tests/"

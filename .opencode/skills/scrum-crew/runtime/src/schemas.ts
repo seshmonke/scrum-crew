@@ -10,6 +10,7 @@ import type {
   Tier,
 } from "./types.ts";
 import { parseFrontmatter } from "./frontmatter.ts";
+import { isKnownRole, ROLE_SLUGS } from "./roles.ts";
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -189,7 +190,7 @@ function requireString(data: Record<string, unknown>, key: string, prefix: strin
   return value;
 }
 
-export function parseBrief(source: string): BriefMeta {
+export function parseBrief(source: string, options: { requireRole?: boolean } = {}): BriefMeta {
   const { data } = parseFrontmatter(source);
   const errors: string[] = [];
   const task = requireString(data, "task", "brief", errors);
@@ -213,6 +214,29 @@ export function parseBrief(source: string): BriefMeta {
   if (!Array.isArray(humanGates) || humanGates.some((entry) => !isString(entry) || entry.trim() === "")) {
     errors.push("brief: human_gates must be a string array");
   }
+  const rawRole = data.role;
+  let role: string | undefined;
+  if (rawRole !== undefined && rawRole !== null) {
+    if (!isString(rawRole) || rawRole.trim() === "") {
+      errors.push("brief: role must be a non-empty string");
+    } else if (!isKnownRole(rawRole)) {
+      errors.push(`brief: role must be one of ${ROLE_SLUGS.join(", ")}`);
+    } else {
+      role = rawRole;
+    }
+  }
+  if (options.requireRole && role === undefined) {
+    errors.push("brief: role is required for ready tasks");
+  }
+  const rawSkills = data.skills;
+  let skills: string[] | undefined;
+  if (rawSkills !== undefined) {
+    if (!Array.isArray(rawSkills) || rawSkills.some((entry) => !isString(entry) || entry.trim() === "")) {
+      errors.push("brief: skills must be a string array");
+    } else {
+      skills = rawSkills as string[];
+    }
+  }
   if (errors.length > 0) throw new Error(errors.join("; "));
   return {
     task,
@@ -222,6 +246,8 @@ export function parseBrief(source: string): BriefMeta {
     change,
     owns: owns as string[],
     human_gates: humanGates as string[],
+    ...(role === undefined ? {} : { role }),
+    ...(skills === undefined ? {} : { skills }),
   };
 }
 

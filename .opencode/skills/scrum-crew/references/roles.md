@@ -54,6 +54,16 @@
 Brief собирает планировщик: PO даёт objective/AC, Architect — контракты,
 QA — evidence-план, SM — sprint/goal/links. Brief — один файл, не набор
 сообщений; YAML frontmatter обязателен (см. `references/context.md`).
+Поле `role` — машиночитаемый slug карточки: `product-owner`, `scrum-master`,
+`architect`, `fullstack`, `frontend`, `backend`, `data-db`, `qa`, `tester`,
+`devsecops`, `white-hacker`, `designer`, `copywriter`, `user-proxy`,
+`delivery-pm`, `growth-content`, `support-community`, `legal-privacy`,
+`methodology-auditor`, `reviewer`, `worker`. Рантайм печатает карточку в
+prompt worker'а и пишет шляпу в `owner` задачи на доске.
+
+Вопрос worker'а: временный `question.md` в task-папке — только сигнал;
+канонический артефакт — `.scrum/questions/NN.md`, ссылка сохраняется в
+`board.json` и событии `question_asked`.
 
 ## On-demand hats
 

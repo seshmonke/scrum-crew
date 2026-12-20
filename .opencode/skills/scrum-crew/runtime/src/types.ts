@@ -136,6 +136,8 @@ export interface BriefMeta {
   change: string;
   owns: string[];
   human_gates: string[];
+  role?: string;
+  skills?: string[];
 }
 
 export type TaskPhase =

@@ -95,15 +95,21 @@ sprint: 3
 slug: "checkout-api"
 tier: T1
 change: "03-checkout-api"
+role: "backend"
+skills:
+  - "tdd"
 owns:
   - "apps/api/src/checkout/"
 human_gates: []
 ---
 ```
 
-Без валидного frontmatter задача не выбирается. Тело brief содержит
-objective, AC, контракты, non-goals, output format, tools/sources,
-evidence, stop conditions и read-back.
+Без валидного frontmatter задача не выбирается. `role` — slug карточки из
+`references/roles.md`; для новых `ready`-задач поле обязательно, старые
+done/архивные brief'ы без него остаются совместимыми. `skills` —
+необязательный список навыков. Тело brief содержит objective, AC,
+контракты, non-goals, output format, tools/sources, evidence, stop
+conditions и read-back.
 
 ## Durable workspace
 

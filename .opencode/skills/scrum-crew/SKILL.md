@@ -64,7 +64,8 @@ node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint N
 - Во время активного run только рантайм пишет `state.json`, `board.json`,
   `events.jsonl`, `budget.json`, `.scrum/README.md`, `locks/`, `runs/`.
 - Не запускать сборку вручную и не запускать второй ран параллельно.
-- Вопросы worker'а: `.scrum/questions/NN.md`, ответ —
+- Вопросы worker'а: временный `question.md` в task-папке → канонический
+  `.scrum/questions/NN.md` (ссылка в `board.json` и событиях), ответ —
   `crew-loop answer <id> --text ...`.
 - Human gates: `human_gates` в brief, закрытие — `crew-loop approve <task>`.
 - Пауза, остановка, ошибка: `crew-loop status`, затем `resume`, `stop`,
@@ -103,8 +104,10 @@ node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint N
    сценарии и evidence-план.
 4. SM фиксирует `.scrum/sprints/NN/sprint.md`, `.scrum/README.md`.
 5. На задачу — `.scrum/sprints/NN/tasks/<id>/brief.md` с обязательным
-   YAML frontmatter (`task`, `sprint`, `slug`, `tier`, `change`, `owns`,
-   `human_gates`). Шаблон — `assets/brief.md`.
+   YAML frontmatter (`task`, `sprint`, `slug`, `tier`, `change`, `role`,
+   `owns`, `human_gates`; `skills` — при необходимости). `role` — slug
+   карточки из `references/roles.md`, для новых `ready`-задач обязателен.
+   Шаблон — `assets/brief.md`.
 6. В `board.json` задачи получают `status: "ready"`, `sprint`, `brief`,
    `depends_on`.
 7. Проверка: `openspec validate`, `crew-loop validate`,
