@@ -90,6 +90,7 @@ test("checks classifies buckets and fallback states as pass, fail or pending", a
 
   for (const response of [
     { stdout: JSON.stringify([{ bucket: "pending", name: "ci" }]) },
+    { stdout: JSON.stringify([{ state: "STALE", name: "ci" }]) },
     { stdout: "[]" },
     { stdout: "" },
     { stdout: "not-json", exitCode: 0 },
@@ -102,6 +103,14 @@ test("checks classifies buckets and fallback states as pass, fail or pending", a
     assert.equal(summary.failed, false, JSON.stringify(response));
     assert.equal(summary.pending, true, JSON.stringify(response));
   }
+});
+
+test("checks treats gh spawn failure as pending instead of throwing", async () => {
+  const summary = await new GitHubClient("/nonexistent/gh-binary", process.cwd()).checks(7);
+  assert.equal(summary.ok, false);
+  assert.equal(summary.failed, false);
+  assert.equal(summary.pending, true);
+  assert.match(summary.detail, /transient error/);
 });
 
 test("waitChecks retries empty checks with a bounded number of attempts", async () => {

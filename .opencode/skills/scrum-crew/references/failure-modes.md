@@ -25,7 +25,7 @@
 | `status: paused`, `pause.reason: question` | прочитать `.scrum/questions/NN.md`, ответить `crew-loop answer NN --text "..."` |
 | `pause.reason: human_gate` | проверить задачу, закрыть gate `crew-loop approve <task>` |
 | `pause.reason: attempts` | разобрать `evidence/verify-*.txt` и review; `crew-loop resume` явно выдаёт +1 attempt (события `run_resumed`/`limit_extended`) или перепланировать задачу |
-| `pause.reason: review_rounds` | разобрать review-артефакты; `crew-loop resume` явно выдаёт +1 review round и новый файл `-r<n+1>.md`, история сохраняется |
+| `pause.reason: review_rounds` | разобрать review-артефакты; `crew-loop resume` явно выдаёт +1 review round и +1 attempt, новый файл `-r<n+1>.md`, история сохраняется |
 | `pause.reason: ci_red` | разобрать checks; после исправления — `crew-loop resume` (выдаёт дополнительный цикл) |
 | `pause.reason: ci_pending` | checks пусты или ещё выполняются; дождаться и выполнить `crew-loop resume`, это не красный CI |
 | `pause.reason: task_timeout` | окно считается по активному времени; увеличить лимит при необходимости и выполнить `crew-loop resume` — окно откроется заново |
