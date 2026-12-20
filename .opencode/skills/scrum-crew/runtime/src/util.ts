@@ -88,14 +88,35 @@ export function normalizeRelative(path: string): string {
   return toPosix(path).replace(/^\.\//, "");
 }
 
+const SAFE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+export function isSafeId(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= 128 &&
+    SAFE_ID_PATTERN.test(value) &&
+    !value.includes("..")
+  );
+}
+
+export function assertSafeId(value: unknown, label = "id"): string {
+  if (!isSafeId(value)) throw new Error(`${label} must be a safe identifier`);
+  return value;
+}
+
+export function isWithin(base: string, target: string): boolean {
+  const rel = relative(resolve(base), resolve(target));
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
 export function safeJoin(base: string, rel: string): string {
   if (isAbsolute(rel)) {
     throw new Error(`absolute path is not allowed: ${rel}`);
   }
   const root = resolve(base);
   const target = resolve(root, rel);
-  const relToRoot = relative(root, target);
-  if (relToRoot.startsWith("..") || isAbsolute(relToRoot)) {
+  if (!isWithin(root, target)) {
     throw new Error(`path escapes root: ${rel}`);
   }
   return target;

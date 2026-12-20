@@ -32,9 +32,21 @@ import {
   validateBoardValue,
   validateBudgetValue,
   validateEventsText,
+  validateRunValue,
   validateStateValue,
 } from "./schemas.ts";
-import { atomicWriteFileSync, atomicWriteJsonSync, ensureDir, nowIso, padSprint, readJsonFile, toPosix } from "./util.ts";
+import {
+  assertSafeId,
+  atomicWriteFileSync,
+  atomicWriteJsonSync,
+  ensureDir,
+  isWithin,
+  nowIso,
+  padSprint,
+  readJsonFile,
+  safeJoin,
+  toPosix,
+} from "./util.ts";
 import { sanitizeLocalPaths } from "./public-rules.ts";
 
 export const ACTIVE_TASK_STATUSES = new Set([
@@ -95,37 +107,46 @@ export class Store {
   }
 
   runDir(runId: string): string {
-    return join(this.scrumDir, "runs", runId);
+    return safeJoin(join(this.scrumDir, "runs"), assertSafeId(runId, "run id"));
   }
 
   runStatePath(runId: string): string {
-    return join(this.runDir(runId), "run.json");
+    return safeJoin(this.runDir(runId), "run.json");
   }
 
   runLogDir(runId: string, taskId: string | null): string {
-    return taskId ? join(this.runDir(runId), taskId) : this.runDir(runId);
+    const base = this.runDir(runId);
+    return taskId ? safeJoin(base, assertSafeId(taskId, "task id")) : base;
   }
 
   runCheckpointDir(runId: string, taskId: string): string {
-    return join(this.runDir(runId), "checkpoints", taskId);
+    return safeJoin(safeJoin(this.runDir(runId), "checkpoints"), assertSafeId(taskId, "task id"));
   }
 
   taskDir(sprint: number, taskId: string): string {
-    return join(this.scrumDir, "sprints", padSprint(sprint), "tasks", taskId);
+    return safeJoin(
+      join(this.scrumDir, "sprints", padSprint(sprint), "tasks"),
+      assertSafeId(taskId, "task id"),
+    );
   }
 
   worktreeTaskDir(worktree: string, sprint: number, taskId: string): string {
-    return join(worktree, ".scrum", "sprints", padSprint(sprint), "tasks", taskId);
+    return safeJoin(
+      join(worktree, ".scrum", "sprints", padSprint(sprint), "tasks"),
+      assertSafeId(taskId, "task id"),
+    );
   }
 
   reviewPath(sprint: number, taskId: string, round: number, security = false): string {
     const suffix = security ? "-security" : "";
-    return join(this.scrumDir, "reviews", `${padSprint(sprint)}-${taskId}${suffix}-r${round}.md`);
+    const id = assertSafeId(taskId, "task id");
+    return safeJoin(join(this.scrumDir, "reviews"), `${padSprint(sprint)}-${id}${suffix}-r${round}.md`);
   }
 
   reviewRelativePath(sprint: number, taskId: string, round: number, security = false): string {
     const suffix = security ? "-security" : "";
-    return `.scrum/reviews/${padSprint(sprint)}-${taskId}${suffix}-r${round}.md`;
+    const id = assertSafeId(taskId, "task id");
+    return `.scrum/reviews/${padSprint(sprint)}-${id}${suffix}-r${round}.md`;
   }
 
   sprintFile(sprint: number): string {
@@ -133,11 +154,11 @@ export class Store {
   }
 
   approvalPath(taskId: string): string {
-    return join(this.scrumDir, "approvals", `${taskId}.json`);
+    return safeJoin(join(this.scrumDir, "approvals"), `${assertSafeId(taskId, "task id")}.json`);
   }
 
   questionPath(id: string): string {
-    return join(this.scrumDir, "questions", `${id}.md`);
+    return safeJoin(join(this.scrumDir, "questions"), `${assertSafeId(id, "question id")}.md`);
   }
 
   readState(): StateFile {
@@ -179,12 +200,29 @@ export class Store {
     atomicWriteJsonSync(this.budgetPath, budget);
   }
 
+  private validateRunWorktree(run: RunState): void {
+    if (run.worktree === null || run.worktree === "") return;
+    if (!isWithin(this.root, run.worktree)) {
+      throw new Error(`run.json worktree escapes repository: ${run.worktree}`);
+    }
+  }
+
   writeRunState(run: RunState): void {
+    const errors = validateRunValue(run);
+    if (errors.length > 0) throw new Error(errors.join("; "));
+    this.validateRunWorktree(run);
     atomicWriteJsonSync(this.runStatePath(run.id), run);
   }
 
-  readRunState(runId: string): RunState {
-    return readJsonFile<RunState>(this.runStatePath(runId));
+  readRunState(runId: string, options: { allowEscapingWorktree?: boolean } = {}): RunState {
+    const id = assertSafeId(runId, "run id");
+    const value = readJsonFile<unknown>(this.runStatePath(id));
+    const errors = validateRunValue(value);
+    if (errors.length > 0) throw new Error(errors.join("; "));
+    const run = value as RunState;
+    if (run.id !== id) throw new Error(`run.json id ${run.id} does not match ${id}`);
+    if (!options.allowEscapingWorktree) this.validateRunWorktree(run);
+    return run;
   }
 
   listRunIds(): string[] {
@@ -263,8 +301,14 @@ export class Store {
 
   resolveBoardBrief(task: BoardTask): string {
     const brief = task.brief;
-    if (brief.startsWith(".scrum/")) return join(this.root, brief);
-    return join(this.scrumDir, brief);
+    if (typeof brief !== "string" || brief.trim() === "") throw new Error("task brief path must be a non-empty string");
+    const target = brief.startsWith(".scrum/")
+      ? safeJoin(this.root, brief)
+      : safeJoin(this.scrumDir, brief);
+    if (!isWithin(this.scrumDir, target)) {
+      throw new Error(`brief path escapes .scrum: ${brief}`);
+    }
+    return target;
   }
 
   loadBrief(task: BoardTask, sprint: number, options: { requireRole?: boolean } = {}): BriefMeta {

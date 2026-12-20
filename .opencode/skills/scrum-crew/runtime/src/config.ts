@@ -265,8 +265,18 @@ export function validateConfig(config: LoopConfig, options: { requireVerify?: bo
   nonEmpty(config.git.baseBranch, "git.baseBranch");
   nonEmpty(config.git.branchPrefix, "git.branchPrefix");
   nonEmpty(config.git.worktreeDir, "git.worktreeDir");
-  if (config.git.worktreeDir.startsWith("/") || config.git.worktreeDir.split(/[\\/]/).includes("..")) {
-    push("git.worktreeDir must be a relative path inside the repository");
+  const worktreeDir = typeof config.git.worktreeDir === "string" ? config.git.worktreeDir.replace(/\/+$/, "") : "";
+  const worktreeSegments = worktreeDir.split("/");
+  if (
+    worktreeDir === "" ||
+    worktreeDir === "." ||
+    worktreeDir.startsWith("/") ||
+    /^[A-Za-z]:/.test(worktreeDir) ||
+    config.git.worktreeDir.includes("\\") ||
+    worktreeSegments.some((segment) => segment === "" || segment === "." || segment === "..") ||
+    [".git", ".scrum"].includes(worktreeSegments[0] ?? "")
+  ) {
+    push("git.worktreeDir must be a relative path inside the repository (not root, .git or .scrum)");
   }
   if (config.git.remote !== null) nonEmpty(config.git.remote, "git.remote");
 

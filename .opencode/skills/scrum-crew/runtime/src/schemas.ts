@@ -11,6 +11,7 @@ import type {
 } from "./types.ts";
 import { parseFrontmatter } from "./frontmatter.ts";
 import { isKnownRole, ROLE_SLUGS } from "./roles.ts";
+import { isSafeId } from "./util.ts";
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -42,8 +43,9 @@ export function validateStateValue(value: unknown): string[] {
   }
   if (!isString(value.notes)) errors.push("state.json: notes must be a string");
   for (const key of ["active_run", "last_run"]) {
-    if (value[key] !== undefined && value[key] !== null && !isString(value[key])) {
-      errors.push(`state.json: ${key} must be a string or null`);
+    if (value[key] !== undefined && value[key] !== null) {
+      if (!isString(value[key])) errors.push(`state.json: ${key} must be a string or null`);
+      else if (!isSafeId(value[key])) errors.push(`state.json: ${key} must be a safe identifier`);
     }
   }
   return errors;
@@ -66,6 +68,7 @@ export function validateBoardValue(value: unknown): string[] {
       return;
     }
     if (!isString(task.id) || task.id.trim() === "") errors.push(`${prefix}.id must be a non-empty string`);
+    else if (!isSafeId(task.id)) errors.push(`${prefix}.id must be a safe identifier`);
     if (isString(task.id)) {
       if (seen.has(task.id)) errors.push(`${prefix}.id duplicates ${task.id}`);
       seen.add(task.id);
@@ -76,8 +79,21 @@ export function validateBoardValue(value: unknown): string[] {
       errors.push(`${prefix}.sprint must be a positive integer`);
     }
     if (!isString(task.brief)) errors.push(`${prefix}.brief must be a string`);
-    if (task.depends_on !== undefined && !(Array.isArray(task.depends_on) && task.depends_on.every(isString))) {
-      errors.push(`${prefix}.depends_on must be string[]`);
+    else if (
+      task.brief.trim() === "" ||
+      task.brief.includes("\\") ||
+      task.brief.includes("\0") ||
+      task.brief.startsWith("/") ||
+      /^[A-Za-z]:/.test(task.brief) ||
+      task.brief.split("/").some((segment) => segment === "" || segment === "." || segment === "..")
+    ) {
+      errors.push(`${prefix}.brief must be a safe relative path`);
+    }
+    if (
+      task.depends_on !== undefined &&
+      !(Array.isArray(task.depends_on) && task.depends_on.every((entry) => isString(entry) && isSafeId(entry)))
+    ) {
+      errors.push(`${prefix}.depends_on must be an array of safe task ids`);
     }
     if (
       task.pr !== undefined &&
@@ -112,6 +128,109 @@ export function validateBudgetValue(value: unknown): string[] {
     for (const key of ["soft_stop_at", "finish_only_at", "hard_stop_at"]) {
       if (typeof value.policy[key] !== "number") errors.push(`budget.json: policy.${key} must be a number`);
     }
+  }
+  return errors;
+}
+
+export function validateRunValue(value: unknown): string[] {
+  const errors: string[] = [];
+  if (!isObject(value)) return ["run.json: must be an object"];
+  if (value.schema !== 1) errors.push("run.json: schema must be 1");
+  if (!isString(value.id) || !isSafeId(value.id)) errors.push("run.json: id must be a safe identifier");
+  if (!Number.isInteger(value.sprint) || (value.sprint as number) <= 0) {
+    errors.push("run.json: sprint must be a positive integer");
+  }
+  if (!["running", "paused", "escalated", "stopped", "finished", "failed"].includes(String(value.status))) {
+    errors.push("run.json: status is invalid");
+  }
+  for (const key of ["createdAt", "updatedAt", "baseRef", "configHash"]) {
+    if (!isString(value[key]) || value[key] === "") errors.push(`run.json: ${key} must be a non-empty string`);
+  }
+  if (value.baseSha !== null && !isString(value.baseSha)) errors.push("run.json: baseSha must be a string or null");
+  if (value.taskId !== null && (!isString(value.taskId) || !isSafeId(value.taskId))) {
+    errors.push("run.json: taskId must be a safe identifier or null");
+  }
+  if (
+    value.phase !== null &&
+    !["PREPARING", "WORKING", "VERIFYING", "REVIEWING", "FIXING", "MERGING"].includes(String(value.phase))
+  ) {
+    errors.push("run.json: phase is invalid");
+  }
+  for (const key of ["attempt", "reviewRound", "ciRedCycles"]) {
+    if (!Number.isInteger(value[key]) || (value[key] as number) < 0) {
+      errors.push(`run.json: ${key} must be a non-negative integer`);
+    }
+  }
+  for (const key of ["workerSession", "reviewerSession", "securitySession", "branch", "worktree"]) {
+    if (value[key] !== null && !isString(value[key])) errors.push(`run.json: ${key} must be a string or null`);
+  }
+  if (value.currentStep !== null) {
+    if (!isObject(value.currentStep)) errors.push("run.json: currentStep must be an object or null");
+    else {
+      for (const key of ["name", "key", "startedAt"]) {
+        if (!isString(value.currentStep[key])) errors.push(`run.json: currentStep.${key} must be a string`);
+      }
+    }
+  }
+  if (value.pause !== null) {
+    if (!isObject(value.pause) || !isString(value.pause.reason)) errors.push("run.json: pause must be an object with reason");
+    else if (value.pause.taskId !== undefined && (!isString(value.pause.taskId) || !isSafeId(value.pause.taskId))) {
+      errors.push("run.json: pause.taskId must be a safe identifier");
+    } else if (
+      value.pause.questionId !== undefined &&
+      (!isString(value.pause.questionId) || !isSafeId(value.pause.questionId))
+    ) {
+      errors.push("run.json: pause.questionId must be a safe identifier");
+    }
+  }
+  if (!isObject(value.usage)) {
+    errors.push("run.json: usage must be an object");
+  } else {
+    for (const key of ["tokens", "costUsd", "taskTokens", "taskCostUsd"]) {
+      if (value.usage[key] !== null && !(typeof value.usage[key] === "number" && Number.isFinite(value.usage[key] as number))) {
+        errors.push(`run.json: usage.${key} must be number or null`);
+      }
+    }
+    if (!isObject(value.usage.byTask)) errors.push("run.json: usage.byTask must be an object");
+    if (typeof value.usage.usageMissing !== "boolean") errors.push("run.json: usage.usageMissing must be boolean");
+  }
+  if (!Array.isArray(value.processedTasks) || !value.processedTasks.every((entry) => isString(entry) && isSafeId(entry))) {
+    errors.push("run.json: processedTasks must be an array of safe task ids");
+  }
+  for (const key of ["stopReason", "lastError"]) {
+    if (value[key] !== null && !isString(value[key])) errors.push(`run.json: ${key} must be a string or null`);
+  }
+  if (value.pendingAnswer !== null && !isObject(value.pendingAnswer)) {
+    errors.push("run.json: pendingAnswer must be an object or null");
+  } else if (isObject(value.pendingAnswer) && (!isString(value.pendingAnswer.id) || !isSafeId(value.pendingAnswer.id))) {
+    errors.push("run.json: pendingAnswer.id must be a safe identifier");
+  }
+  if (typeof value.resumeAfterQuestion !== "boolean") errors.push("run.json: resumeAfterQuestion must be boolean");
+  if (value.maxTasks !== null && (!Number.isInteger(value.maxTasks) || (value.maxTasks as number) < 0)) {
+    errors.push("run.json: maxTasks must be a non-negative integer or null");
+  }
+  if (value.taskStartedAt !== null && !isString(value.taskStartedAt)) {
+    errors.push("run.json: taskStartedAt must be a string or null");
+  }
+  if (value.taskActiveMs !== undefined && (typeof value.taskActiveMs !== "number" || !Number.isFinite(value.taskActiveMs) || value.taskActiveMs < 0)) {
+    errors.push("run.json: taskActiveMs must be a non-negative number");
+  }
+  if (value.taskActiveSince !== undefined && value.taskActiveSince !== null && !isString(value.taskActiveSince)) {
+    errors.push("run.json: taskActiveSince must be a string or null");
+  }
+  if (value.extensions !== undefined) {
+    if (!isObject(value.extensions)) errors.push("run.json: extensions must be an object");
+    else {
+      for (const key of ["attempts", "reviewRounds", "ciRedCycles", "windows"]) {
+        const entry = value.extensions[key];
+        if (!Number.isInteger(entry) || (entry as number) < 0) {
+          errors.push(`run.json: extensions.${key} must be a non-negative integer`);
+        }
+      }
+    }
+  }
+  if (value.pr !== null && (!Number.isInteger(value.pr) || (value.pr as number) <= 0)) {
+    errors.push("run.json: pr must be a positive integer or null");
   }
   return errors;
 }
@@ -194,6 +313,7 @@ export function parseBrief(source: string, options: { requireRole?: boolean } = 
   const { data } = parseFrontmatter(source);
   const errors: string[] = [];
   const task = requireString(data, "task", "brief", errors);
+  if (task !== "" && !isSafeId(task)) errors.push("brief: task must be a safe identifier");
   const sprint = data.sprint;
   if (!Number.isInteger(sprint) || (sprint as number) <= 0) errors.push("brief: sprint must be a positive integer");
   const slug = requireString(data, "slug", "brief", errors);
@@ -259,6 +379,7 @@ export function parseReview(source: string): { meta: ReviewMeta; body: string } 
     if (!allowed.has(key)) errors.push(`review: unknown key ${key}`);
   }
   const task = requireString(data, "task", "review", errors);
+  if (task !== "" && !isSafeId(task)) errors.push("review: task must be a safe identifier");
   const verdict = data.verdict;
   if (verdict !== "APPROVE" && verdict !== "REQUEST_CHANGES") {
     errors.push("review: verdict must be APPROVE or REQUEST_CHANGES");

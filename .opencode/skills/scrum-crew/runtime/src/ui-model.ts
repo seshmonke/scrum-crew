@@ -566,7 +566,7 @@ export function buildSnapshot(rootInput: string, options: { now?: Date } = {}): 
     if (seen.has(candidate.id)) continue;
     seen.add(candidate.id);
     try {
-      const parsed: unknown = store.readRunState(candidate.id);
+      const parsed: unknown = store.readRunState(candidate.id, { allowEscapingWorktree: true });
       if (!isRecord(parsed) || typeof parsed.id !== "string" || parsed.id !== candidate.id) {
         if (candidate.active) {
           warnings.push("Файл активного запуска повреждён или не совпадает с его id — возможно, он обновляется.");
