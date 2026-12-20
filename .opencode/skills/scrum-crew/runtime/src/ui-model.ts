@@ -143,6 +143,8 @@ function pauseWaitText(pause: UiPause): string {
       return "Пауза: закончились раунды ревью";
     case "ci_red":
       return "Пауза: CI не прошёл";
+    case "ci_pending":
+      return "Пауза: CI ещё не завершился";
     case "task_timeout":
       return "Пауза: задача превысила лимит времени";
     case "error":
@@ -285,6 +287,8 @@ export function summarizeEvent(record: RawEvent, context: { taskTier: string | n
       return makeEvent(record, "runtime", "good", "CI прошёл");
     case "checks_failed":
       return makeEvent(record, "runtime", "bad", "CI не прошёл");
+    case "checks_pending":
+      return makeEvent(record, "runtime", "warn", "CI ещё не завершился");
     case "merged": {
       const commit = asString(data.commit);
       const short = commit ? sanitizeLine(commit, 7) : "";

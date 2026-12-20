@@ -1209,7 +1209,13 @@ async function handleMerging(ctx: LoopContext): Promise<number | null> {
       prNumber = await gh.findOpenPrByHead(branch);
     }
     if (prNumber === null) {
-      prNumber = await gh.createPr({ base: ctx.config.git.baseBranch, head: branch, title, bodyFile });
+      prNumber = await gh.createPr({
+        base: ctx.config.git.baseBranch,
+        head: branch,
+        title,
+        bodyFile,
+        labels: [ctx.config.github.reviewedLabel],
+      });
       ctx.run.pr = prNumber;
       updateTask(ctx, taskId, { pr: prNumber, branch, status: "approved" });
       event(ctx, "pr_opened", { pr: prNumber, head: headSha });
@@ -1220,15 +1226,13 @@ async function handleMerging(ctx: LoopContext): Promise<number | null> {
       event(ctx, "pr_updated", { pr: prNumber, head: headSha });
     }
     await gh.addLabel(prNumber, ctx.config.github.reviewedLabel);
-    let checksPassed = true;
     if (ctx.config.github.waitChecks) {
       const checks = await gh.waitChecks(
         prNumber,
         ctx.config.github.checkTimeoutMinutes,
         ctx.config.github.checkPollSeconds,
       );
-      if (!checks.ok) {
-        checksPassed = false;
+      if (checks.failed) {
         ctx.run.ciRedCycles += 1;
         event(ctx, "checks_failed", { pr: prNumber, detail: checks.detail, cycles: ctx.run.ciRedCycles });
         ctx.run.lastError = `CI checks failed: ${checks.detail}`;
@@ -1240,10 +1244,13 @@ async function handleMerging(ctx: LoopContext): Promise<number | null> {
         persist(ctx);
         return null;
       }
-      checksPassed = true;
+      if (!checks.ok) {
+        event(ctx, "checks_pending", { pr: prNumber, detail: checks.detail });
+        ctx.run.lastError = `CI checks pending: ${checks.detail}`;
+        return pauseRun(ctx, "ci_pending", { pr: prNumber, detail: checks.detail });
+      }
       event(ctx, "checks_passed", { pr: prNumber, detail: checks.detail });
     }
-    if (!checksPassed) throw new Error("checks did not pass");
     const view = await gh.viewPr(prNumber);
     if (view.state !== "MERGED") {
       await gh.mergeSquash(prNumber, headSha);
