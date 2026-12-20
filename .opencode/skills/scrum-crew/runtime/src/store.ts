@@ -267,12 +267,12 @@ export class Store {
     return join(this.scrumDir, brief);
   }
 
-  loadBrief(task: BoardTask, sprint: number): BriefMeta {
+  loadBrief(task: BoardTask, sprint: number, options: { requireRole?: boolean } = {}): BriefMeta {
     const path = this.resolveBoardBrief(task);
     if (!existsSync(path)) throw new Error(`brief.md not found for task ${task.id}: ${toPosix(relative(this.root, path))}`);
     const source = readFileSync(path, "utf8");
     if (source.trim() === "") throw new Error(`brief.md is empty for task ${task.id}`);
-    const meta = parseBrief(source);
+    const meta = parseBrief(source, options);
     assertBriefMatches(meta, task.id, sprint);
     return meta;
   }

@@ -242,6 +242,9 @@ sprint: 3
 slug: "checkout-api"
 tier: T1
 change: "03-checkout-api"
+role: "backend"
+skills:
+  - "tdd"
 owns:
   - "apps/api/src/checkout/"
   - "apps/api/tests/checkout/"
@@ -258,6 +261,8 @@ human_gates: []
 | `slug` | string | `^[a-z0-9][a-z0-9-]*$`, входит в имя ветки |
 | `tier` | T0 / T1 / T2 | T1/T2 требуют RED-пробу и тесты в diff |
 | `change` | string | id OpenSpec change или `No spec change: <причина>` |
+| `role` | slug | шляпа из `references/roles.md`; обязательна для новых `ready`-задач, старые done/архивные brief'ы совместимы без неё |
+| `skills` | string[] | необязательный список навыков/инструментов |
 | `owns` | string[] | непустой список; путь файла или каталог с `/` на конце, допустимы `*` и `?` |
 | `human_gates` | string[] | например `concept`, `prod`, `secrets`, `security`, `external`; можно опустить |
 
@@ -320,10 +325,13 @@ blocking:
 
 ## `question.md` и `.scrum/questions/NN.md`
 
-Worker создаёт `.scrum/sprints/NN/tasks/<id>/question.md` в worktree, если
-нужно решение человека. Рантайм присваивает следующий номер `NN`, пишет
+Контракт один: worker пишет временный
+`.scrum/sprints/NN/tasks/<id>/question.md` в worktree только как сигнал.
+Рантайм присваивает следующий номер `NN`, санитизирует и пишет канонический
 `.scrum/questions/NN.md` с контекстом и секцией `## Ответ`, удаляет
-worktree-файл и ставит ран на паузу. `crew-loop answer NN --text "..."`:
+worktree-файл, сохраняет ссылку `.scrum/questions/NN.md` в `board.json`
+(поле `question`) и событии `question_asked` и ставит ран на паузу.
+`crew-loop answer NN --text "..."`:
 
 1. дописывает ответ в `.scrum/questions/NN.md`;
 2. сохраняет `pendingAnswer` и `resumeAfterQuestion: true` в `run.json`;
