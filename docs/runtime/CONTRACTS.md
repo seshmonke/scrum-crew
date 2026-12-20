@@ -148,12 +148,23 @@ true`, а стоимостный и токенный лимиты не блок�
 
 Типы событий: `run_started`, `run_resumed`, `task_picked`, `attempt_started`,
 `worker_finished`, `red_probe_passed`, `red_probe_failed`, `verify_passed`,
-`verify_failed`, `review_started`, `review_verdict`, `pr_opened`, `pr_updated`,
+`verify_failed`, `review_started`, `review_verdict`, `review_invalidated`, `pr_opened`, `pr_updated`,
 `checks_passed`, `checks_failed`, `checks_pending`, `merged`, `task_done`, `paused`,
 `run_finished`, `run_stopped`, `stop_requested`, `limit_reached`, `limit_extended`, `deferred`,
 `escalated`, `budget_warning`, `budget_paused`, `question_asked`,
 `question_answered`, `human_gate_requested`, `human_gate_approved`,
 `cleanup_failed`.
+
+`review_started` и `review_verdict` дополнительно содержат `head` (полный
+SHA), `scope: "full" | "delta"`, `previousHead` (если есть), `deltaLines` и
+краткую статистику. `review_verdict` также содержит `role`
+(`reviewer`/`security`), `reviewer` (id агента), `model`, `blocking`
+(число), `severity: { P0, P1, P2, P3 }`, `durationMs` и `usage` этого
+вызова (`{ tokens, costUsd }` или `null`). Старые читатели используют
+прежние `security`, `verdict`, `round`, `blocking` и `artifact`.
+`review_invalidated` фиксирует расхождение отревьюенного и текущего
+содержимого (`expectedHead`, `currentHead`, `reason`). Старые события без
+новых полей принимаются и учитываются метриками как неполные.
 
 Старые строки без `run`, `actor`, `data` принимаются валидатором как
 legacy-события. Недописанный хвост последней строки без перевода строки
@@ -210,6 +221,8 @@ legacy-события. Недописанный хвост последней с
     "taskTokens": 1200,
     "taskCostUsd": 0.02,
     "byTask": { "03.2": { "tokens": 1200, "costUsd": 0.02 } },
+    "byRole": { "worker": { "tokens": 1000, "costUsd": 0.015 }, "reviewer": { "tokens": 200, "costUsd": 0.005 } },
+    "sessions": { "ses_worker": { "tokens": 1000, "costUsd": 0.015 } },
     "usageMissing": false
   },
   "processedTasks": [],
@@ -230,7 +243,12 @@ legacy-события. Недописанный хвост последней с
 `failed`. Причины паузы: `human_gate`, `question`, `budget`, `attempts`,
 `review_rounds`, `ci_red`, `ci_pending`, `task_timeout`, `error`, `stopped`. Дополнительные
 поля `byTask`, `currentStep`, `pause`, `usage` всегда присутствуют в файле,
-созданном рантаймом. `taskActiveMs`/`taskActiveSince` хранят активное время
+созданном рантаймом. `usage.sessions` — необязательный словарь накопленного
+usage по session id: он нужен, чтобы при возобновлении сессии вычитать
+базу из `session export` и добавлять только прирост; старые `run.json`
+читаются без него. В `run.json.merge` хранится `reviewHead` — SHA, на
+котором было выдано APPROVE; новый рантайм не переиспользует намерение merge
+для другого head. `taskActiveMs`/`taskActiveSince` хранят активное время
 текущей задачи (пауза обнуляет `taskActiveSince`), `extensions` — явные
 продления лимитов (`attempts`, `reviewRounds`, `ciRedCycles`, `windows`),
 выданные ручным `resume`/`answer`. События `run_resumed` и `limit_extended`
@@ -297,6 +315,7 @@ verdict: REQUEST_CHANGES
 pr: null
 round: 1
 reviewer: "scrum-reviewer"
+head: "0123456789abcdef0123456789abcdef01234567"
 blocking:
   - severity: P1
     file: apps/api/src/checkout/handler.ts:42
@@ -315,6 +334,7 @@ blocking:
 | `pr` | integer / `null` | `null` до создания PR и в local-режиме; если задан — совпадает с PR |
 | `round` | integer ≥ 1 | совпадает с текущим раундом |
 | `reviewer` | string | совпадает с настроенным агентом |
+| `head` | string | полный 40-символьный git SHA проверенного HEAD; обязателен для новых ревью, допускается отсутствие только для legacy-файлов при `close` |
 | `blocking` | массив объектов | `severity` P0–P3, `file`, `finding` |
 
 Правила:
@@ -322,6 +342,13 @@ blocking:
 - `APPROVE` требует пустой `blocking`.
 - `REQUEST_CHANGES` требует 1–3 находки; `P3` не может быть блокирующей.
 - Неизвестные ключи frontmatter отклоняются.
+- Рантайм проверяет `head` на момент ревью, пишет его в события, сверяет
+  review и security-review между собой и не мержит APPROVE, если содержимое
+  задачи изменилось после ревью (включая rebase с другим diff или изменение
+  кода во время merge-verify). При расхождении задача возвращается в `FIXING`.
+- `close` принимает legacy-ревью без `head` с предупреждением, только если
+  события `review_verdict` для него не содержат `head`; при наличии `head`
+  проверяется совпадение с passing verify-evidence и событиями.
 - Для T2 нужны оба файла: обычный review и
   `.scrum/reviews/NN-<task>-security-r<n>.md` от security-reviewer. Оба
   должны быть `APPROVE` до merge.

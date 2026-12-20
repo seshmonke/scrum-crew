@@ -6,6 +6,7 @@ import {
   commandCheckUpgrade,
   commandClose,
   commandInit,
+  commandMetrics,
   commandResume,
   commandRun,
   commandStatus,
@@ -32,6 +33,7 @@ Usage:
   crew-loop validate
   crew-loop check-upgrade [--golden FILE]
   crew-loop close --sprint N [--dry-run]
+  crew-loop metrics --sprint N [--json]
   crew-loop run --sprint N [--task ID] [--max-tasks K] [--dry-run]
   crew-loop status [--json]
   crew-loop resume [run-id]
@@ -128,6 +130,26 @@ async function main(): Promise<number> {
       }
       if (!sprint || !Number.isInteger(sprint) || sprint <= 0) return failUsage("--sprint N is required");
       return commandClose(cwd, sprint, dryRun);
+    }
+    case "metrics": {
+      let sprint: number | undefined;
+      let asJson = false;
+      for (let i = 0; i < rest.length; ) {
+        const arg = rest[i] ?? "";
+        if (arg === "--json") {
+          asJson = true;
+          i += 1;
+        } else if (arg === "--sprint" || arg.startsWith("--sprint=")) {
+          const parsed = takeValue(rest, i, "--sprint");
+          if (parsed.error) return failUsage(parsed.error);
+          sprint = Number(parsed.value);
+          i = parsed.next;
+        } else {
+          return failUsage(`unknown metrics argument: ${arg}`);
+        }
+      }
+      if (!sprint || !Number.isInteger(sprint) || sprint <= 0) return failUsage("--sprint N is required");
+      return commandMetrics(cwd, sprint, asJson);
     }
     case "run": {
       let sprint: number | undefined;

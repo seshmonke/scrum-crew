@@ -89,7 +89,10 @@ OpenCode предупреждает, что shell выполняется с пр
 выполняет команды агента от своего имени.
 
 Reviewer и security-reviewer работают в свежих сессиях. Рантайм проверяет
-`reviewer` в frontmatter, номер раунда, `task`, `pr` и структуру `blocking`.
+`reviewer` в frontmatter, номер раунда, `task`, `pr`, `head`, структуру
+`blocking` и совпадение `head` с проверенным HEAD. Перед merge он также
+сверяет, что diff задачи без runtime-артефактов не изменился после APPROVE
+(включая rebase и merge-verify); расхождение возвращает задачу в `FIXING`.
 Невалидный артефакт останавливает ран.
 
 `scrum-orchestrator` ограничен явным allowlist: он читает проект, пишет

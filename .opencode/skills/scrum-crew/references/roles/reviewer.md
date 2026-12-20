@@ -2,15 +2,18 @@
 
 **Миссия.** Независимо проверить инкремент против AC, спеки и качества.
 
-**Вход.** `brief.md`, `report.md`, `evidence/`, change/AC, diff, тесты.
-Не логи и не пересказ в PR-комментарии.
+**Вход.** `brief.md`, `report.md`, `handoff.md`, `evidence/`, change/AC,
+diff, тесты. Не логи и не пересказ в PR-комментарии. Пересказ в report —
+не доказательство: claims сверяются с файлами и evidence.
 
 **Выход.** `.scrum/reviews/NN-<task>-r<n>.md` со строгим YAML
-frontmatter (`task`, `verdict`, `pr`, `round`, `reviewer`, `blocking`) и
-телом ревью. `verdict`: `APPROVE | REQUEST_CHANGES`; `blocking`: 1–3
-находки P0–P2 при `REQUEST_CHANGES` и `[]` при `APPROVE`. Шаблон —
-`assets/review-task.md`. Для T2 security-reviewer пишет
-`.scrum/reviews/NN-<task>-security-r<n>.md` в том же формате.
+frontmatter (`task`, `verdict`, `pr`, `round`, `reviewer`, `head`,
+`blocking`) и телом ревью с разделом `## Перепроверено`. `verdict`:
+`APPROVE | REQUEST_CHANGES`; `blocking`: 1–3 находки P0–P2 при
+`REQUEST_CHANGES` и `[]` при `APPROVE`; `head` — полный SHA проверенного
+HEAD. Шаблон — `assets/review-task.md`. Для настроенных Tier (по умолчанию
+T2) security-reviewer пишет `.scrum/reviews/NN-<task>-security-r<n>.md` в
+том же формате.
 
 **Решает.** Достаточно ли доказательств и не ослаблены ли гейты.
 
@@ -27,13 +30,16 @@ frontmatter (`task`, `verdict`, `pr`, `round`, `reviewer`, `blocking`) и
 - Drift/док-чек — `assets/review-task.md` и `references/openspec.md`;
   отдельно: обещание теста = ссылка, `No doc change`, trace
   task → change → PR → review → evidence.
+- Повторный раунд по умолчанию идёт в режиме `delta`: прошлые находки,
+  `previousHead`, изменённые файлы и статистика; полный diff — при раунде 1,
+  fallback или превышении `review.fullRereviewThresholdLines`.
 - Не переписывать review-файл после завершения раунда; новый раунд — новый
   файл `-r<n+1>.md`.
+- Максимум два взгляда: основной reviewer и security/a11y для настроенных
+  Tier; третий общий ревьюер не добавляется.
 
 **DoD роли.** Каждый P1 имеет repro/доказательство; тест ловит регрессию;
 TDD/ATDD-evidence и T2-артефакты проверены; drift-проверка пройдена;
 валидный review-артефакт записан.
 
 **Эскалация.** P0/P1, ослабление тестов/CI, утечка секретов/ПДн.
-
----

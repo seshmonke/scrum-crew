@@ -19,12 +19,15 @@ human_gates: []
 # Brief
 `;
 
+const HEAD = "0123456789abcdef0123456789abcdef01234567";
+
 const REVIEW = `---
 task: "01.2"
 verdict: REQUEST_CHANGES
 pr: 12
 round: 2
 reviewer: "scrum-reviewer"
+head: "${HEAD}"
 blocking:
   - severity: P1
     file: src/a.ts:10
@@ -83,6 +86,7 @@ test("parseReview accepts valid APPROVE and REQUEST_CHANGES artifacts", () => {
   assert.equal(changes.meta.verdict, "REQUEST_CHANGES");
   assert.equal(changes.meta.pr, 12);
   assert.equal(changes.meta.round, 2);
+  assert.equal(changes.meta.head, HEAD);
   assert.equal(changes.meta.blocking.length, 2);
   const approve = parseReview(
     REVIEW.replace("REQUEST_CHANGES", "APPROVE").replace(/blocking:[\s\S]*?\n---/, "blocking: []\n---"),
@@ -129,15 +133,39 @@ test("parseReview rejects contradictory or malformed verdicts", () => {
   );
 });
 
-test("validateReviewFile checks task, round, reviewer and PR", () => {
-  const source = REVIEW;
-  assert.equal(
-    validateReviewFile(source, { task: "01.2", round: 2, reviewer: "scrum-reviewer", pr: 12 }).verdict,
-    "REQUEST_CHANGES",
+test("parseReview accepts legacy review without head but rejects short or malformed head", () => {
+  const legacy = REVIEW.replace(`head: "${HEAD}"\n`, "");
+  assert.equal(parseReview(legacy).meta.head, null);
+  assert.throws(
+    () => parseReview(REVIEW.replace(HEAD, "0123456789ab")),
+    /full 40-character git SHA/,
   );
+  assert.throws(
+    () => parseReview(REVIEW.replace(HEAD, "z".repeat(40))),
+    /full 40-character git SHA/,
+  );
+  assert.throws(
+    () => parseReview(REVIEW.replace(`head: "${HEAD}"`, "head: null")),
+    /full 40-character git SHA/,
+  );
+});
+
+test("validateReviewFile checks task, round, reviewer, PR and exact head", () => {
+  const source = REVIEW;
+  const expected = { task: "01.2", round: 2, reviewer: "scrum-reviewer", pr: 12, head: HEAD };
+  assert.equal(validateReviewFile(source, expected).verdict, "REQUEST_CHANGES");
   assert.equal(
     validateReviewFile(source, { task: "01.2", round: 2, reviewer: "scrum-reviewer", pr: null }).round,
     2,
+  );
+  assert.throws(
+    () => validateReviewFile(source, { ...expected, head: "f".repeat(40) }),
+    /head .* !=/,
+  );
+  const legacy = REVIEW.replace(`head: "${HEAD}"\n`, "");
+  assert.throws(
+    () => validateReviewFile(legacy, expected),
+    /head is missing/,
   );
   assert.throws(
     () => validateReviewFile(source, { task: "01.3", round: 2, reviewer: "scrum-reviewer" }),

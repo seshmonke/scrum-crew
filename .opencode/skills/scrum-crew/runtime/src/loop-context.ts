@@ -1,7 +1,8 @@
 import type { AgentRunner } from "./adapters.ts";
 import type { GitHubClient } from "./github.ts";
 import type { Store } from "./store.ts";
-import type { BoardFile, BoardTask, BriefMeta, LoopConfig, ReviewMeta, RunState, StateFile } from "./types.ts";
+import type { BoardFile, BoardTask, BriefMeta, LoopConfig, ReviewMeta, RunState, StateFile, Usage } from "./types.ts";
+import type { ReviewScopePlan } from "./review-scope.ts";
 
 export const EXIT = {
   OK: 0,
@@ -37,4 +38,13 @@ export interface LoopContext {
   requestedTask?: string;
   replayingStep?: boolean;
   lastReviewMeta?: ReviewMeta;
+  lastReview?: {
+    meta: ReviewMeta;
+    plan: ReviewScopePlan;
+    reviewer: string;
+    model: string | null;
+    security: boolean;
+    durationMs: number;
+    usage: Usage | null;
+  };
 }

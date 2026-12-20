@@ -21,6 +21,7 @@ import { parseBrief } from "./schemas.ts";
 import { sanitizeLocalPaths } from "./public-rules.ts";
 import { preflightTask } from "./preflight.ts";
 import { validateClose } from "./close.ts";
+import { collectMetrics, formatMetrics } from "./metrics.ts";
 import { DEFAULT_UPGRADE_GOLDEN_PATH, validateUpgradeGolden } from "./upgrade.ts";
 import {
   atomicWriteFileSync,
@@ -656,6 +657,15 @@ export async function commandCheckUpgrade(cwd: string, goldenPath?: string): Pro
   return EXIT.OK;
 }
 
+
+export async function commandMetrics(cwd: string, sprint: number, json: boolean): Promise<number> {
+  const root = (await isGitRepository(cwd)) ? await gitTopLevel(cwd) : resolve(cwd);
+  const store = new Store(root);
+  const metrics = collectMetrics(store, sprint);
+  if (json) console.log(JSON.stringify(metrics, null, 2));
+  else console.log(formatMetrics(metrics));
+  return EXIT.OK;
+}
 
 export async function commandStatus(cwd: string, json: boolean): Promise<number> {
   const root = (await isGitRepository(cwd)) ? await gitTopLevel(cwd) : resolve(cwd);

@@ -25,7 +25,7 @@ const APPROVE_REVIEW = {
     {
       path: "{{reviewPath}}",
       content:
-        "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nblocking: []\n---\n\n# Review\n\nApproved.\n",
+        "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nhead: \"{{head}}\"\nblocking: []\n---\n\n# Review\n\nApproved.\n",
     },
   ],
   exitCode: 0,
@@ -83,7 +83,7 @@ test("runtime sanitizes verify output, artifacts, reviews and events before merg
         {
           path: "{{reviewPath}}",
           content:
-            "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nblocking: []\n---\n\n# Review\n\nPath " +
+            "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nhead: \"{{head}}\"\nblocking: []\n---\n\n# Review\n\nPath " +
             pii.file +
             " phone " +
             pii.phone +

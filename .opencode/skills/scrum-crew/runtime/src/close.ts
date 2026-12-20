@@ -46,12 +46,13 @@ function nonEmptyFile(path: string): boolean {
   return existsSync(path) && statSync(path).isFile() && statSync(path).size > 0;
 }
 
-function hasPassingVerifyEvidence(dir: string): boolean {
-  if (!existsSync(dir)) return false;
+function passingVerifyHeads(dir: string): Set<string> {
+  const heads = new Set<string>();
+  if (!existsSync(dir)) return heads;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (hasPassingVerifyEvidence(full)) return true;
+      for (const head of passingVerifyHeads(full)) heads.add(head);
       continue;
     }
     if (!entry.isFile() || !entry.name.endsWith(".txt")) continue;
@@ -60,9 +61,9 @@ function hasPassingVerifyEvidence(dir: string): boolean {
     const result = /^result:\s*(\S+)\s*$/m.exec(text)?.[1];
     const exit = /^exit:\s*(\S+)\s*$/m.exec(text)?.[1];
     const head = /^head:\s*([0-9a-fA-F]{7,40})\s*$/m.exec(text)?.[1];
-    if (result === "PASS" && exit === "0" && head !== undefined) return true;
+    if (result === "PASS" && exit === "0" && head !== undefined) heads.add(head.toLowerCase());
   }
-  return false;
+  return heads;
 }
 
 function expectedReviewerNames(root: string): { primary: string; security: string; backlogPath: string } {
@@ -313,12 +314,14 @@ export function validateClose(
     for (const name of ["brief.md", "report.md", "handoff.md"]) {
       if (!nonEmptyFile(join(dir, name))) errors.push(`task ${task.id}: ${name} is missing or empty`);
     }
+    const verifyHeads = passingVerifyHeads(join(dir, "evidence"));
     if (!hasNonEmptyFile(join(dir, "evidence"))) {
       errors.push(`task ${task.id}: evidence/ has no non-empty files`);
-    } else if (!hasPassingVerifyEvidence(join(dir, "evidence"))) {
+    } else if (verifyHeads.size === 0) {
       errors.push(`task ${task.id}: evidence has no passing verify with head`);
     }
     const meta = briefs.get(task.id) ?? null;
+    const reviewHeads: Array<{ label: string; file: string; head: string | null }> = [];
     const checkReview = (security: boolean): void => {
       const file = latestReviewFile(root, pad, task.id, security);
       const label = security ? "security review" : "review";
@@ -345,6 +348,30 @@ export function validateClose(
         if (review.verdict !== "APPROVE") {
           errors.push(`task ${task.id}: latest ${label} ${file} is ${review.verdict}, expected APPROVE`);
         }
+        const matchingEvents = parsedEvents.events.filter((event) => {
+          if (event.type !== "review_verdict") return false;
+          if (event.task !== task.id) return false;
+          if (Boolean(event.data?.security) !== security) return false;
+          return String(event.data?.round ?? "") === fileRound;
+        });
+        const eventHeads = matchingEvents
+          .map((event) => (typeof event.data?.head === "string" ? event.data.head.toLowerCase() : null))
+          .filter((head): head is string => head !== null);
+        if (review.head === null) {
+          if (eventHeads.length > 0) {
+            errors.push(`task ${task.id}: ${label} ${file} has no head, but review_verdict records a head`);
+          } else {
+            warnings.push(`task ${task.id}: legacy ${label} ${file} has no head; exact-head trace is not verified`);
+          }
+        } else {
+          if (eventHeads.length > 0 && eventHeads.some((head) => head !== review.head)) {
+            errors.push(`task ${task.id}: ${label} ${file} head ${review.head} != event head ${eventHeads.join(", ")}`);
+          }
+          if (![...verifyHeads].some((head) => head === review.head)) {
+            errors.push(`task ${task.id}: ${label} ${file} head ${review.head} has no matching passing verify evidence`);
+          }
+        }
+        reviewHeads.push({ label, file, head: review.head });
       } catch (error) {
         errors.push(
           `task ${task.id}: ${label} ${file} is invalid: ${error instanceof Error ? error.message : String(error)}`,
@@ -353,6 +380,14 @@ export function validateClose(
     };
     checkReview(false);
     if (meta?.tier === "T2") checkReview(true);
+    if (
+      reviewHeads.length === 2 &&
+      reviewHeads[0]?.head !== null &&
+      reviewHeads[1]?.head !== null &&
+      reviewHeads[0]?.head !== reviewHeads[1]?.head
+    ) {
+      errors.push(`task ${task.id}: review and security review heads differ`);
+    }
   }
 
   const changes = new Set<string>();

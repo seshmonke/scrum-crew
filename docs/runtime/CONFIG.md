@@ -63,6 +63,21 @@
 `pause` оставляет ран на паузе для человека. `defer` переводит задачу в
 `deferred`, очищает worktree и переходит к следующей готовой задаче.
 
+## `review`
+
+| Ключ | Тип | Дефолт | Значение |
+|---|---|---|---|
+| `review.rereviewScope` | `"delta"` \| `"full"` | `"delta"` | режим раундов ≥ 2: проверять только дельту и прошлые находки или весь diff |
+| `review.fullRereviewThresholdLines` | integer ≥ 0 | `600` | если `deltaLines` (additions + deletions по code/test из `gates.sizePolicy`) больше порога, автоматически выполняется полное ревью; `0` — любая ненулевая дельта |
+
+Первый раунд всегда полный. Fallback на полное ревью также происходит при
+`rereviewScope: "full"`, отсутствии/невалидности прошлого артефакта или
+`head`, legacy-ревью без `head` и если прошлый `head` не является предком
+текущего. Security-reviewer работает в том же режиме по своим прошлым
+security-артефактам. Дефолт не ломает старые `.scrum/loop.json`: ключи
+необязательны. Проект может вернуть прежнее поведение через
+`"rereviewScope": "full"`.
+
 ## `agent`
 
 | Ключ | Тип | Дефолт | Значение |
@@ -125,7 +140,7 @@ Force push не используется: локальная ветка rebase-�
 
 | Ключ | Тип | Дефолт | Значение |
 |---|---|---|---|
-| `gates.maxPrAdditions` | integer > 0 | `1200` | максимум добавленных строк code+tests по манифесту `sizePolicy` |
+| `gates.maxPrAdditions` | integer > 0 | `1200` | жёсткий максимум добавленных строк code+tests по манифесту `sizePolicy`; для кодовых T2 рекомендуется стремиться к 400–600 строкам |
 | `gates.sizePolicy.include` | string[] | `["**"]` | glob-пути production-кода и тестов, входящие в лимит |
 | `gates.sizePolicy.exclude` | string[] | `["docs/**", ".scrum/**", "openspec/**", "apps/api/drizzle/meta/**", "**/pnpm-lock.yaml", "**/package-lock.json", "**/yarn.lock", "**/*.md"]` | glob-пути, не входящие в лимит: docs, evidence, openspec, generated drizzle snapshots, lockfiles, markdown |
 | `gates.preflight.schemaPaths` | string[] | `["src", "packages/shared/src", "apps/api/src"]` | каталоги, в которых preflight ищет shared/API-схемы для полей AC и delta-спек |
@@ -133,7 +148,7 @@ Force push не используется: локальная ветка rebase-�
 | `gates.protectedPaths` | string[] | см. ниже | glob-пути, запрещённые в diff задачи |
 | `gates.testPathPatterns` | string[] | `["**/*.test.*", "**/*.spec.*", "test/**", "tests/**", "**/__tests__/**"]` | как определять тестовые файлы в diff |
 | `gates.redEvidenceTiers` | Tier[] | `["T1", "T2"]` | для каких Tier обязательны тесты и RED-проба |
-| `gates.securityReviewTiers` | Tier[] | `["T2"]` | для каких Tier обязателен security-reviewer |
+| `gates.securityReviewTiers` | Tier[] | `["T2"]` | для каких Tier обязателен security-reviewer; по умолчанию два взгляда максимум — основной reviewer и security/a11y только для этих Tier |
 | `gates.redProbeExpectedPattern` | string \| null | `null` | regex, который должен встретиться в выводе упавшей RED-пробы |
 
 Политика размера — один манифест `sizePolicy` (include + exclude): файл
@@ -191,6 +206,8 @@ Task-артефакты `.scrum/sprints/NN/tasks/<id>/**` разрешены и 
 - `null` допустим только для nullable-полей (`verifyT0`, `redProbe`,
   модели, лимиты бюджета, `git.remote`, `scenarioFile`,
   `redProbeExpectedPattern`).
+- Ключи `review.*` необязательны; старые конфиги без них получают
+  `rereviewScope: "delta"` и порог `600`.
 - Неизвестный ключ — ошибка загрузки.
 - Ошибка типа — ошибка загрузки.
 - Все ошибки перечисляются в `crew-loop validate`.

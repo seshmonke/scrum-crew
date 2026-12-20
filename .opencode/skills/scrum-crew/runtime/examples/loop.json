@@ -23,6 +23,10 @@
     "ceiling": 2
   },
   "onLimit": "pause",
+  "review": {
+    "rereviewScope": "delta",
+    "fullRereviewThresholdLines": 600
+  },
   "agent": {
     "adapter": "opencode",
     "opencode": {

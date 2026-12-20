@@ -41,7 +41,7 @@ const APPROVE = {
     {
       path: "{{reviewPath}}",
       content:
-        "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nblocking: []\n---\n\n# Review\n\nApproved.\n",
+        "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nhead: \"{{head}}\"\nblocking: []\n---\n\n# Review\n\nApproved.\n",
     },
   ],
   exitCode: 0,
@@ -53,7 +53,7 @@ const REQUEST_CHANGES = {
     {
       path: "{{reviewPath}}",
       content:
-        "---\ntask: \"{{task}}\"\nverdict: REQUEST_CHANGES\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nblocking:\n  - severity: P2\n    file: src/answer.mjs:1\n    finding: \"Return the requested value.\"\n---\n\n# Review\n\nFix the value.\n",
+        "---\ntask: \"{{task}}\"\nverdict: REQUEST_CHANGES\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nhead: \"{{head}}\"\nblocking:\n  - severity: P2\n    file: src/answer.mjs:1\n    finding: \"Return the requested value.\"\n---\n\n# Review\n\nFix the value.\n",
     },
   ],
   exitCode: 0,
@@ -258,7 +258,7 @@ test("re-picked task seeds review round from existing review files and preserves
     mkdirSync(join(dir, ".scrum/reviews"), { recursive: true });
     writeFileSync(
       join(dir, ".scrum/reviews/01-01.1-r1.md"),
-      "---\ntask: \"01.1\"\nverdict: REQUEST_CHANGES\npr: null\nround: 1\nreviewer: \"scrum-reviewer\"\nblocking:\n  - severity: P2\n    file: src/answer.mjs:1\n    finding: \"Old verdict.\"\n---\n\n# Old review\n",
+      "---\ntask: \"01.1\"\nverdict: REQUEST_CHANGES\npr: null\nround: 1\nreviewer: \"scrum-reviewer\"\nhead: \"{{head}}\"\nblocking:\n  - severity: P2\n    file: src/answer.mjs:1\n    finding: \"Old verdict.\"\n---\n\n# Old review\n",
     );
     const scenario = readScenario(dir);
     scenario.steps["worker:1"] = GOOD_WORKER;

@@ -3,6 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import type { LoopConfig, Usage } from "./types.ts";
 import { runProcess, sanitizedEnv } from "./process.ts";
 import { agentLogName } from "./activity.ts";
+import { revParse } from "./git.ts";
 import { ensureDir, errorMessage, padSprint, safeJoin, sleep } from "./util.ts";
 
 export interface AgentRunRequest {
@@ -24,6 +25,7 @@ export interface AgentRunRequest {
   timeoutMs: number;
   shouldStop: () => boolean;
   config: LoopConfig;
+  usageBaseline?: Usage | null;
 }
 
 export interface AgentRunResult {
@@ -34,6 +36,7 @@ export interface AgentRunResult {
   usage: Usage | null;
   usageSource: "export" | "stream" | "fake" | null;
   usageWarning: string | null;
+  sessionUsage: Usage | null;
   stdoutLog: string;
   stderrLog: string;
   error: string | null;
@@ -62,7 +65,7 @@ interface FakeScenario {
   steps: Record<string, FakeAction>;
 }
 
-function applyPlaceholders(value: string, request: AgentRunRequest): string {
+function applyPlaceholders(value: string, request: AgentRunRequest, head = ""): string {
   const sprint = padSprint(request.sprint);
   const taskDir = `.scrum/sprints/${sprint}/tasks/${request.taskId}`;
   const reviewPath = `.scrum/reviews/${sprint}-${request.taskId}-r${request.round}.md`;
@@ -76,6 +79,7 @@ function applyPlaceholders(value: string, request: AgentRunRequest): string {
     "{{round}}": String(request.round),
     "{{attempt}}": String(request.attempt),
     "{{role}}": request.role,
+    "{{head}}": head,
   };
   let result = value;
   for (const [from, to] of Object.entries(replacements)) result = result.replaceAll(from, to);
@@ -125,6 +129,7 @@ export class FakeAgentRunner implements AgentRunner {
             usage: null,
             usageSource: null,
             usageWarning: null,
+            sessionUsage: null,
             stdoutLog,
             stderrLog,
             error: null,
@@ -133,12 +138,13 @@ export class FakeAgentRunner implements AgentRunner {
         await sleep(50);
       }
     }
+    const head = (await revParse(request.cwd, "HEAD")) ?? "";
     try {
       for (const write of action.writes ?? []) {
-        const rel = applyPlaceholders(write.path, request);
+        const rel = applyPlaceholders(write.path, request, head);
         const target = safeJoin(request.cwd, rel);
         ensureDir(dirname(target));
-        writeFileSync(target, applyPlaceholders(write.content, request));
+        writeFileSync(target, applyPlaceholders(write.content, request, head));
       }
     } catch (error) {
       return this.failure(stdoutLog, stderrLog, `fake write failed: ${errorMessage(error)}`);
@@ -153,7 +159,7 @@ export class FakeAgentRunner implements AgentRunner {
         timestamp: Date.now(),
       })}\n`,
     );
-    writeFileSync(stderrLog, applyPlaceholders(action.stderr ?? "", request));
+    writeFileSync(stderrLog, applyPlaceholders(action.stderr ?? "", request, head));
     const usage: Usage | null = action.usage
       ? {
           tokens: action.usage.tokens ?? null,
@@ -168,6 +174,7 @@ export class FakeAgentRunner implements AgentRunner {
       usage,
       usageSource: usage ? "fake" : null,
       usageWarning: usage ? null : "fake adapter returned no usage",
+      sessionUsage: null,
       stdoutLog,
       stderrLog,
       error: action.error ?? null,
@@ -186,6 +193,7 @@ export class FakeAgentRunner implements AgentRunner {
       usage: null,
       usageSource: null,
       usageWarning: null,
+      sessionUsage: null,
       stdoutLog,
       stderrLog,
       error: message,
@@ -260,6 +268,24 @@ function parseStreamUsage(stdout: string): Usage | null {
   return seen ? { tokens, costUsd: cost } : null;
 }
 
+function subtractUsage(current: Usage, baseline: Usage): Usage {
+  const subtract = (value: number | null, base: number | null): number | null =>
+    value === null ? null : Math.max(0, value - (base ?? 0));
+  return {
+    tokens: subtract(current.tokens, baseline.tokens),
+    costUsd: subtract(current.costUsd, baseline.costUsd),
+  };
+}
+
+function addUsagePair(a: Usage, b: Usage): Usage {
+  const add = (left: number | null, right: number | null): number | null =>
+    left === null && right === null ? null : (left ?? 0) + (right ?? 0);
+  return {
+    tokens: add(a.tokens, b.tokens),
+    costUsd: add(a.costUsd, b.costUsd),
+  };
+}
+
 function parseStreamSessionAndAgent(stdout: string): { sessionId: string | null; agent: string | null } {
   let sessionId: string | null = null;
   let agent: string | null = null;
@@ -321,6 +347,9 @@ export class OpenCodeAgentRunner implements AgentRunner {
     let usage: Usage | null = null;
     let usageSource: AgentRunResult["usageSource"] = null;
     let usageWarning: string | null = null;
+    let sessionUsage: Usage | null = null;
+    const baselineKnown = request.sessionId === null || request.usageBaseline !== null && request.usageBaseline !== undefined;
+    const baseline: Usage = request.usageBaseline ?? { tokens: 0, costUsd: 0 };
     if (sessionId) {
       const exported = await runProcess({
         command: binary,
@@ -331,12 +360,13 @@ export class OpenCodeAgentRunner implements AgentRunner {
         shouldStop: request.shouldStop,
         maxBufferBytes: 16 * 1024 * 1024,
       });
-      if (exported.exitCode === 0) {
+      if (exported.exitCode === 0 && baselineKnown) {
         try {
           const parsedExport = extractUsageFromExport(JSON.parse(exported.stdout));
           if (parsedExport) {
-            usage = parsedExport.usage;
+            usage = subtractUsage(parsedExport.usage, baseline);
             usageSource = "export";
+            sessionUsage = parsedExport.usage;
             if (parsedExport.agent && parsedExport.agent !== request.agent) {
               warnings.push(`OpenCode exported agent ${parsedExport.agent} != requested ${request.agent}`);
             }
@@ -347,10 +377,18 @@ export class OpenCodeAgentRunner implements AgentRunner {
       }
     }
     if (!usage) {
-      usage = parseStreamUsage(result.stdout);
-      if (usage) {
+      const streamed = parseStreamUsage(result.stdout);
+      if (streamed) {
+        usage = streamed;
         usageSource = "stream";
-        usageWarning = "usage taken from JSON stream because session export was unavailable";
+        if (baselineKnown) sessionUsage = addUsagePair(baseline, streamed);
+        if (sessionId && !baselineKnown) {
+          usageWarning = "usage taken from JSON stream because session export cumulative baseline is unknown";
+        } else {
+          usageWarning = "usage taken from JSON stream because session export was unavailable";
+        }
+      } else if (sessionId && !baselineKnown) {
+        usageWarning = "session export baseline is unknown and JSON stream reported no usage; cost and token budget cannot be enforced";
       } else {
         usageWarning = "OpenCode reported no usage; cost and token budget cannot be enforced";
       }
@@ -367,6 +405,7 @@ export class OpenCodeAgentRunner implements AgentRunner {
       usage,
       usageSource,
       usageWarning,
+      sessionUsage,
       stdoutLog,
       stderrLog,
       error,

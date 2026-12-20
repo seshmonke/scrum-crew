@@ -104,3 +104,40 @@ test("events schema accepts legacy and runtime events and reports corrupt lines"
   );
   assert.ok(validateEventsText("\n\n").some((e) => e.includes("empty line")));
 });
+
+test("events schema validates new review telemetry fields while accepting legacy events", () => {
+  const head = "a".repeat(40);
+  const valid = {
+    ts: "2026-12-18T00:00:00Z",
+    run: "run-1",
+    task: "01.1",
+    type: "review_verdict",
+    actor: "runtime",
+    data: {
+      verdict: "APPROVE",
+      round: 1,
+      head,
+      scope: "delta",
+      previousHead: head,
+      deltaLines: 12,
+      blocking: 0,
+      severity: { P0: 0, P1: 0, P2: 0, P3: 0 },
+      durationMs: 100,
+      usage: { tokens: 10, costUsd: 0.001 },
+    },
+  };
+  assert.deepEqual(validateEventsText(`${JSON.stringify(valid)}\n`), []);
+  assert.deepEqual(
+    validateEventsText(`${JSON.stringify({ ts: "t", run: "r", task: "01.1", type: "review_verdict", data: { verdict: "APPROVE", blocking: 0 } })}\n`),
+    [],
+  );
+  for (const broken of [
+    { ...valid, data: { ...valid.data, head: "abc" } },
+    { ...valid, data: { ...valid.data, scope: "partial" } },
+    { ...valid, data: { ...valid.data, blocking: -1 } },
+    { ...valid, data: { ...valid.data, severity: { P0: 1 } } },
+    { ...valid, data: { ...valid.data, usage: [] } },
+  ]) {
+    assert.ok(validateEventsText(`${JSON.stringify(broken)}\n`).length > 0);
+  }
+});

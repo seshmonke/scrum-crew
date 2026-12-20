@@ -52,6 +52,7 @@ export function ensureRunCompat(run: RunState): void {
   run.merge ??= null;
   run.briefHash ??= null;
   run.usage.byRole ??= {};
+  run.usage.sessions ??= {};
 }
 
 export function briefIntegrityIssue(ctx: LoopContext): string | null {
@@ -123,6 +124,7 @@ export function newRunState(id: string, sprint: number, config: LoopConfig, maxT
       taskCostUsd: null,
       byTask: {},
       byRole: {},
+      sessions: {},
       usageMissing: false,
     },
     processedTasks: [],
@@ -223,6 +225,10 @@ export function addUsage(ctx: LoopContext, result: AgentRunResult, role: string)
       });
     }
     return;
+  }
+  if (result.sessionId && result.sessionUsage && result.usageSource !== "fake") {
+    const sessions = ctx.run.usage.sessions ?? (ctx.run.usage.sessions = {});
+    sessions[result.sessionId] = result.sessionUsage;
   }
   ctx.run.usage.tokens = addNullable(ctx.run.usage.tokens, result.usage.tokens);
   ctx.run.usage.costUsd = addNullable(ctx.run.usage.costUsd, result.usage.costUsd);
@@ -433,6 +439,9 @@ export async function runAgent(ctx: LoopContext, request: Omit<AgentRunRequest, 
   const timeoutMs = request.timeoutMs ?? remainingMs;
   ctx.run.currentStep = { name: `${request.role}:${request.key}`, key: request.key, startedAt: nowIso() };
   persist(ctx);
+  const usageBaseline = request.sessionId
+    ? ctx.run.usage.sessions?.[request.sessionId] ?? null
+    : null;
   const result = await ctx.runner.run({
     root: ctx.root,
     runId: ctx.run.id,
@@ -445,6 +454,7 @@ export async function runAgent(ctx: LoopContext, request: Omit<AgentRunRequest, 
     config: ctx.config,
     shouldStop: shouldStopFile(ctx.store),
     ...request,
+    usageBaseline,
   });
   ctx.store.heartbeatLock(ctx.run.id);
   addUsage(ctx, result, request.role);

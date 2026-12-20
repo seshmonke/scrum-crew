@@ -98,10 +98,25 @@ crew-loop close --sprint N [--dry-run]
 дублей); у done-задач есть brief/report/handoff и непустой evidence; для
 `[ ]` в `openspec/changes/<change>/tasks.md` (или архивной копии) указан
 PBI-residual, зарегистрированный в `docs/tasks/backlog.md` с owner и сроком;
-ссылки в `.scrum/README.md` и `sprint.md` живые; trace-таблица `sprint.md`
-совпадает со статусами board. В выводе — каноническая trace-таблица из
+review содержит актуальный `head`, совпадающий с passing verify-evidence и
+событиями (legacy-ревью без `head` допускается с предупреждением, если в
+событиях для него нет `head`); ссылки в `.scrum/README.md` и `sprint.md`
+живые; trace-таблица `sprint.md` совпадает со статусами board. В выводе — каноническая trace-таблица из
 `board.json`, событий и review-артефактов. Exit 0 при успехе, 3 при ошибках.
 Запись закрытия (state/README/events) остаётся отдельным шагом SM.
+
+## `metrics`
+
+```bash
+crew-loop metrics --sprint N [--json]
+```
+
+Читает `.scrum/events.jsonl` и `.scrum/runs/*/run.json` (файлы не меняет).
+Печатает по спринту число ревью, долю `REQUEST_CHANGES`, распределение
+P0–P3, `full`/`delta`, длительность, usage ревью и долю стоимости в расходе
+ранов, а также разбивку по задачам. Старые события без новых полей
+учитываются как неполные (`scope: unknown`, `usage.missing`). `--json`
+печатает объект целиком. Exit 0 при успехе, 2 при неверных аргументах.
 
 ## `run`
 

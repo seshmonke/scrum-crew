@@ -33,7 +33,7 @@
       "writes": [
         {
           "path": "{{reviewPath}}",
-          "content": "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nblocking: []\n---\n\n# Review\n\nAC verified. RED probe failed on base and verify passed.\n"
+          "content": "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nhead: \"{{head}}\"\nblocking: []\n---\n\n# Review\n\nAC verified. RED probe failed on base and verify passed.\n"
         }
       ],
       "exitCode": 0,

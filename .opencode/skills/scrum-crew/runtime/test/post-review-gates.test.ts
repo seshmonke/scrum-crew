@@ -25,7 +25,7 @@ const APPROVE_REVIEW = {
     {
       path: "{{reviewPath}}",
       content:
-        "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nblocking: []\n---\n\n# Review\n\nApproved.\n",
+        "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nhead: \"{{head}}\"\nblocking: []\n---\n\n# Review\n\nApproved.\n",
     },
   ],
   exitCode: 0,
@@ -109,7 +109,10 @@ test("final size gate catches owned changes created during merge verify", () => 
   const board = readJson<{ tasks: { status: string }[] }>(project, ".scrum/board.json");
   assert.notEqual(board.tasks[0]?.status, "done");
   assert.equal(existsSync(join(project, "src/large.js")), false);
-  assert.match(readFileSync(join(project, ".scrum/events.jsonl"), "utf8"), /final tree size gate failed|PR additions/);
+  assert.match(
+    readFileSync(join(project, ".scrum/events.jsonl"), "utf8"),
+    /review_invalidated|final tree size gate failed|PR additions/,
+  );
 });
 
 test("worker tampering with brief.md is rejected and the durable brief stays intact", () => {

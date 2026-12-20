@@ -16,11 +16,13 @@ import {
   commitStaged,
   commitWithTreeInRange,
   currentBranch,
+  diffFingerprint,
   fastForward,
   fetchRemote,
   git,
   isAncestor,
   lsRemoteBranch,
+  mergeBase,
   numstat,
   pushBranch,
   rebase,
@@ -118,6 +120,29 @@ export async function finishGithubMerged(
   return completeMergedTask(ctx, taskId, mergeCommit);
 }
 
+async function invalidateReview(
+  ctx: LoopContext,
+  taskId: string,
+  reason: string,
+  expectedHead: string,
+  currentHead: string,
+): Promise<number | null> {
+  ctx.run.merge = null;
+  ctx.run.currentStep = null;
+  ctx.run.lastError = `review invalidated: ${reason}`;
+  updateTask(ctx, taskId, { status: "changes_requested", reason: ctx.run.lastError });
+  event(ctx, "review_invalidated", {
+    reason,
+    expectedHead,
+    currentHead,
+    round: ctx.run.reviewRound,
+  });
+  if (ctx.run.attempt >= effectiveLimit(ctx, "attempts")) return handleLimit(ctx, "attempts");
+  setPhase(ctx, "FIXING");
+  persist(ctx);
+  return null;
+}
+
 export async function handleMerging(ctx: LoopContext): Promise<number | null> {
   if (!ctx.run.taskId || !ctx.brief || !ctx.run.worktree || !ctx.run.branch || !ctx.run.baseSha) {
     throw new Error("MERGING without task");
@@ -127,7 +152,8 @@ export async function handleMerging(ctx: LoopContext): Promise<number | null> {
   const branch = ctx.run.branch;
   const briefIssue = briefIntegrityIssue(ctx);
   if (briefIssue) throw new Error(briefIssue);
-  await approveChecked(ctx);
+  const reviewedHead = await approveChecked(ctx);
+  const reviewExclusions = [artifactPrefix(ctx.run.sprint, taskId)];
   const mergeStepKey = `merge:${ctx.run.reviewRound}`;
   if (!ctx.run.currentStep || ctx.run.currentStep.key !== mergeStepKey) {
     ctx.run.currentStep = { name: "merge", key: mergeStepKey, startedAt: nowIso() };
@@ -141,6 +167,15 @@ export async function handleMerging(ctx: LoopContext): Promise<number | null> {
   let prStateChecked = false;
 
   if (existing) {
+    if (existing.status !== "merged" && existing.reviewHead && existing.reviewHead !== reviewedHead) {
+      return invalidateReview(
+        ctx,
+        taskId,
+        "merge intent was created for another reviewed head",
+        reviewedHead,
+        (await revParse(worktree, "HEAD")) ?? existing.head,
+      );
+    }
     if (existing.kind === "github") {
       if (!gh) throw new Error("gh client missing");
       if (existing.status === "merged") {
@@ -197,12 +232,29 @@ export async function handleMerging(ctx: LoopContext): Promise<number | null> {
       baseTip = await revParse(worktree, baseRef);
     }
     if (!baseTip) throw new Error(`base ref not found: ${baseRef}`);
+    const reviewedBase = await mergeBase(worktree, reviewedHead, baseTip);
+    if (!reviewedBase) throw new Error(`cannot find merge base for reviewed head ${reviewedHead}`);
+    const reviewedFingerprint = await diffFingerprint(worktree, reviewedBase, reviewedHead, reviewExclusions);
+    const checkReviewedContent = async (currentBase: string, currentHead: string): Promise<boolean> => {
+      const currentFingerprint = await diffFingerprint(worktree, currentBase, currentHead, reviewExclusions);
+      if (currentFingerprint === reviewedFingerprint) return true;
+      await invalidateReview(
+        ctx,
+        taskId,
+        "content changed after review",
+        reviewedHead,
+        currentHead,
+      );
+      return false;
+    };
+    const headBefore = await revParse(worktree, "HEAD");
+    if (!headBefore) throw new Error("cannot resolve task HEAD before merge");
+    if (!(await checkReviewedContent(reviewedBase, headBefore))) return null;
     let remoteBranchSha: string | null = null;
     if (ctx.config.github.enabled && ctx.config.git.remote) {
       remoteBranchSha = await lsRemoteBranch(worktree, ctx.config.git.remote, branch);
     }
-    const headBefore = await revParse(worktree, "HEAD");
-    if (!headBefore || !(await isAncestor(worktree, baseTip, headBefore))) {
+    if (!(await isAncestor(worktree, baseTip, headBefore))) {
       if (remoteBranchSha) {
         const merge = await git(worktree, ["-c", "user.name=crew-loop", "-c", "user.email=crew-loop@localhost", "merge", "--no-edit", baseRef], true);
         if (merge.exitCode !== 0) {
@@ -213,6 +265,9 @@ export async function handleMerging(ctx: LoopContext): Promise<number | null> {
         await rebase(worktree, baseRef);
       }
     }
+    const headAfterBaseSync = await revParse(worktree, "HEAD");
+    if (!headAfterBaseSync) throw new Error("cannot resolve task HEAD after base sync");
+    if (!(await checkReviewedContent(baseTip, headAfterBaseSync))) return null;
     const mergeVerifyCommand = ctx.brief.tier === "T0"
       ? ctx.config.commands.verifyT0 ?? ctx.config.commands.verify ?? ""
       : ctx.config.commands.verify ?? "";
@@ -236,6 +291,7 @@ export async function handleMerging(ctx: LoopContext): Promise<number | null> {
     await commitStaged(worktree, `task ${taskId}: merge evidence`);
     const headSha = await revParse(worktree, "HEAD");
     if (!headSha) throw new Error("cannot resolve task HEAD after merge verify");
+    if (!(await checkReviewedContent(baseTip, headSha))) return null;
     const finalChanged = await changedNames(worktree, baseTip, headSha);
     const finalOwnership = checkOwnership(finalChanged, ctx.brief, ctx.run.sprint);
     if (finalOwnership.length > 0) {
@@ -262,6 +318,7 @@ export async function handleMerging(ctx: LoopContext): Promise<number | null> {
       title,
       status: "pending",
       commit: null,
+      reviewHead: reviewedHead,
     };
     persist(ctx);
   }

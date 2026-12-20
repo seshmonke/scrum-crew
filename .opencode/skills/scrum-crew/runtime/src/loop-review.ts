@@ -36,6 +36,7 @@ import {
 } from "./loop-support.ts";
 import { runProcess, sanitizedEnv } from "./process.ts";
 import { parseReview } from "./schemas.ts";
+import { planReviewScope, severityCounts } from "./review-scope.ts";
 import { atomicWriteFileSync, nowIso, padSprint, toPosix } from "./util.ts";
 
 export async function verifyOnce(
@@ -273,13 +274,24 @@ export async function handleReviewing(ctx: LoopContext): Promise<number | null> 
   const worktree = ctx.run.worktree;
   const primary = await runReviewSession(ctx, false);
   if (primary !== null) return primary;
-  const primaryMeta = ctx.lastReviewMeta as ReviewMeta | undefined;
-  if (!primaryMeta) throw new Error("reviewer did not produce a validated artifact");
+  const primaryReview = ctx.lastReview;
+  if (!primaryReview) throw new Error("reviewer did not produce a validated artifact");
+  const primaryMeta = primaryReview.meta;
   event(ctx, "review_verdict", {
     verdict: primaryMeta.verdict,
     round,
     reviewer: primaryMeta.reviewer,
+    head: primaryMeta.head,
+    scope: primaryReview.plan.scope,
+    previousHead: primaryReview.plan.previousHead,
+    deltaLines: primaryReview.plan.deltaLines,
+    role: "reviewer",
+    model: primaryReview.model,
+    sprint: ctx.run.sprint,
     blocking: primaryMeta.blocking.length,
+    severity: severityCounts(primaryMeta.blocking),
+    durationMs: primaryReview.durationMs,
+    usage: primaryReview.usage,
     artifact: `.scrum/reviews/${padSprint(ctx.run.sprint)}-${taskId}-r${round}.md`,
   });
   if (primaryMeta.verdict === "REQUEST_CHANGES") {
@@ -294,14 +306,25 @@ export async function handleReviewing(ctx: LoopContext): Promise<number | null> 
   if (needsSecurity) {
     const securityResult = await runReviewSession(ctx, true);
     if (securityResult !== null) return securityResult;
-    const securityMeta = ctx.lastReviewMeta as ReviewMeta | undefined;
-    if (!securityMeta) throw new Error("security reviewer did not produce a validated artifact");
+    const securityReview = ctx.lastReview;
+    if (!securityReview) throw new Error("security reviewer did not produce a validated artifact");
+    const securityMeta = securityReview.meta;
     event(ctx, "review_verdict", {
       verdict: securityMeta.verdict,
       round,
       reviewer: securityMeta.reviewer,
+      head: securityMeta.head,
+      scope: securityReview.plan.scope,
+      previousHead: securityReview.plan.previousHead,
+      deltaLines: securityReview.plan.deltaLines,
+      role: "security",
+      model: securityReview.model,
+      sprint: ctx.run.sprint,
       security: true,
       blocking: securityMeta.blocking.length,
+      severity: severityCounts(securityMeta.blocking),
+      durationMs: securityReview.durationMs,
+      usage: securityReview.usage,
       artifact: `.scrum/reviews/${padSprint(ctx.run.sprint)}-${taskId}-security-r${round}.md`,
     });
     if (securityMeta.verdict === "REQUEST_CHANGES") {
@@ -334,17 +357,35 @@ export async function runReviewSession(ctx: LoopContext, security: boolean): Pro
     ? ctx.config.agent.opencode.securityReviewerAgent
     : ctx.config.agent.opencode.reviewerAgent;
   const key = `${security ? "security" : "reviewer"}:${round}`;
-  event(ctx, "review_started", { round, security, reviewer: agent });
+  const model = security ? ctx.config.agent.opencode.securityReviewerModel : ctx.config.agent.opencode.reviewerModel;
+  const head = await revParse(worktree, "HEAD");
+  if (!head || !/^[0-9a-f]{40}$/.test(head)) throw new Error("cannot resolve full HEAD before review");
+  const plan = await planReviewScope(ctx, security, head);
+  event(ctx, "review_started", {
+    round,
+    security,
+    reviewer: agent,
+    role: security ? "security" : "reviewer",
+    model,
+    head,
+    scope: plan.scope,
+    previousHead: plan.previousHead,
+    deltaLines: plan.deltaLines,
+    changedFiles: plan.changedFiles.length,
+    fallbackReason: plan.fallbackReason,
+  });
+  const startedAt = Date.now();
   const result = await runAgent(ctx, {
     cwd: worktree,
     role: security ? "security" : "reviewer",
     key,
     agent,
-    model: security ? ctx.config.agent.opencode.securityReviewerModel : ctx.config.agent.opencode.reviewerModel,
+    model,
     sessionId: null,
-    prompt: reviewPrompt(ctx, security),
+    prompt: reviewPrompt(ctx, security, plan),
     logDir: ctx.store.runLogDir(ctx.run.id, taskId),
   });
+  const durationMs = Date.now() - startedAt;
   if (result.sessionId) {
     if (security) ctx.run.securitySession = result.sessionId;
     else ctx.run.reviewerSession = result.sessionId;
@@ -370,6 +411,7 @@ export async function runReviewSession(ctx: LoopContext, security: boolean): Pro
     round,
     reviewer: agent,
     pr: ctx.run.pr,
+    head,
   });
   const mainReview = security
     ? ctx.store.reviewPath(ctx.run.sprint, taskId, round, true)
@@ -383,6 +425,7 @@ export async function runReviewSession(ctx: LoopContext, security: boolean): Pro
       round,
       reviewer: agent,
       pr: ctx.run.pr,
+      head,
     });
   } else {
     atomicWriteFileSync(mainReview, source);
@@ -390,15 +433,24 @@ export async function runReviewSession(ctx: LoopContext, security: boolean): Pro
   rmSync(worktreeReview, { force: true });
   ctx.store.checkpointTask(ctx.run.id, taskId, ctx.store.worktreeTaskDir(worktree, ctx.run.sprint, taskId));
   ctx.lastReviewMeta = finalMeta;
+  ctx.lastReview = {
+    meta: finalMeta,
+    plan,
+    reviewer: agent,
+    model,
+    security,
+    durationMs,
+    usage: result.usage,
+  };
   return null;
 }
 
-export async function approveChecked(ctx: LoopContext): Promise<void> {
+export async function approveChecked(ctx: LoopContext): Promise<string> {
   if (!ctx.run.taskId || !ctx.brief || ctx.run.reviewRound < 1) {
     throw new Error("merge without approved review");
   }
   const round = ctx.run.reviewRound;
-  const check = (security: boolean): void => {
+  const check = (security: boolean): ReviewMeta => {
     const path = ctx.store.reviewPath(ctx.run.sprint, ctx.run.taskId ?? "", round, security);
     if (!existsSync(path)) throw new Error(`review artifact missing: ${toPosix(path)}`);
     const meta = validateReviewFile(readFileSync(path, "utf8"), {
@@ -409,8 +461,19 @@ export async function approveChecked(ctx: LoopContext): Promise<void> {
         : ctx.config.agent.opencode.reviewerAgent,
       pr: ctx.run.pr,
     });
+    if (!meta.head) throw new Error(`review ${toPosix(path)} has no head; legacy review cannot be merged`);
     if (meta.verdict !== "APPROVE") throw new Error(`review ${toPosix(path)} is not APPROVE`);
+    return meta;
   };
-  check(false);
-  if (ctx.config.gates.securityReviewTiers.includes(ctx.brief.tier)) check(true);
+  const primary = check(false);
+  const security = ctx.config.gates.securityReviewTiers.includes(ctx.brief.tier) ? check(true) : null;
+  if (security && security.head !== primary.head) {
+    throw new Error(`security review head ${security.head} != primary review head ${primary.head}`);
+  }
+  const reviewedHead = primary.head as string;
+  if (!ctx.run.worktree) throw new Error("merge without worktree");
+  if (!(await revParse(ctx.run.worktree, reviewedHead))) {
+    throw new Error(`reviewed commit is missing from repository: ${reviewedHead}`);
+  }
+  return reviewedHead;
 }

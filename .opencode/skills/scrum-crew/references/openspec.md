@@ -145,9 +145,11 @@ task/brief/change/PR/review/evidence/status. Источник статусов �
 - Один behavior-changing PBI — один change; несколько задач могут
   реализовывать один change, каждая со своим brief и task id.
 - Review-артефакт задачи — `.scrum/reviews/NN-<task>-r<n>.md` с task id,
-  round, verdict и blocking; до создания PR поле `pr` равно `null`, связь
-  с PR хранится в `board.json`. Для T2 добавляется
-  `.scrum/reviews/NN-<task>-security-r<n>.md`.
+  round, reviewer, head, verdict и blocking; до создания PR поле `pr` равно
+  `null`, связь с PR хранится в `board.json`. Для Tier из
+  `gates.securityReviewTiers` (по умолчанию T2) добавляется
+  `.scrum/reviews/NN-<task>-security-r<n>.md`. Повторный раунд по умолчанию
+  delta; полный diff — по настройке/порогу или fallback.
 - Archive-PR ссылается на task id, review и PR реализации.
 - Change без task, task без change (или `No spec change`) — trace-разрыв;
   чинится до close.

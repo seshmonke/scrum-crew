@@ -115,8 +115,9 @@ review-раундов остаются монотонными. Подробно�
 1. Демо только Done-инкремента на preview.
 2. QA прогоняет ATDD-сценарий.
 3. Reviewer-артефакты задач лежат в `.scrum/reviews/`:
-   `NN-<task>-r<n>.md`; для T2 — `NN-<task>-security-r<n>.md`. Проверить
-   наличие APPROVE и blocking.
+   `NN-<task>-r<n>.md`; для Tier с security-review — `NN-<task>-security-r<n>.md`.
+   Проверить наличие APPROVE, blocking и head; повторные раунды — delta по
+   умолчанию.
 4. Drift-проверка: старые имена, будущее как текущее, обещание теста без
    ссылки, код vs чистовик, `No doc change`, trace.
 5. Специалисты — по строке: copy / design / security / perf / a11y.

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { runProcess } from "./process.ts";
-import { ensureDir, errorMessage, normalizeRelative } from "./util.ts";
+import { ensureDir, errorMessage, normalizeRelative, sha256 } from "./util.ts";
 
 export interface GitResult {
   exitCode: number;
@@ -254,6 +254,27 @@ export async function diffText(cwd: string, base: string, paths?: string[], head
 export async function diffForPaths(cwd: string, base: string, paths: string[], head = "HEAD"): Promise<string> {
   if (paths.length === 0) return "";
   return (await git(cwd, ["diff", "--binary", `${base}..${head}`, "--", ...paths])).stdout;
+}
+
+export async function mergeBase(cwd: string, left: string, right: string): Promise<string | null> {
+  const result = await git(cwd, ["merge-base", left, right], true);
+  if (result.exitCode !== 0) return null;
+  const value = result.stdout.trim();
+  return value === "" ? null : value;
+}
+
+export async function diffFingerprint(
+  cwd: string,
+  base: string,
+  head: string,
+  excludedPrefixes: string[] = [],
+): Promise<string> {
+  const paths = (await changedNames(cwd, base, head)).filter(
+    (path) => !excludedPrefixes.some((prefix) => path.startsWith(prefix)),
+  );
+  if (paths.length === 0) return sha256("");
+  const result = await git(cwd, ["diff", "--binary", "--full-index", `${base}..${head}`, "--", ...paths]);
+  return sha256(result.stdout);
 }
 
 export async function applyPatch(cwd: string, patch: string): Promise<void> {

@@ -4,6 +4,7 @@ verdict: APPROVE
 pr: null
 round: 1
 reviewer: "scrum-reviewer"
+head: "<40-символьный git SHA проверенного HEAD>"
 blocking: []
 ---
 
@@ -23,10 +24,18 @@ security-reviewer пишет `.scrum/reviews/NN-<task>-security-r<n>.md` с
 
 - `task` — id задачи; `round` — номер раунда ≥ 1; `reviewer` — id агента.
 - `pr` — `null` до создания PR или номер PR, если он уже известен.
+- `head` — полный 40-символьный SHA проверенного HEAD из prompt; нового
+  ревью без `head` рантайм не принимает. Старые файлы без `head` читает
+  только `close` с предупреждением.
 - `verdict` — `APPROVE` или `REQUEST_CHANGES`.
 - `APPROVE` требует `blocking: []`.
 - `REQUEST_CHANGES` требует 1–3 находки `P0–P2`; `P3` не блокирует.
 - Неизвестные ключи frontmatter и невалидный YAML отклоняются рантаймом.
+
+Severity: `P0` — активная эксплуатация/утечка/потеря данных/сломанный прод;
+`P1` — критическая ошибка корректности/денег/безопасности/деплоя; `P2` —
+блокирующий пробел AC/спеки/тестов/безопасности/a11y; `P3` — неблокирующее
+замечание. Стиль и формат — линтерам и `verify`, не в blocking.
 
 Пример `blocking`:
 
@@ -37,16 +46,21 @@ blocking:
     finding: "Authz check missing for another user's order"
 ```
 
-## Проверено
+## Перепроверено
 
 - AC и спека:
-- RED-evidence и тесты:
+- Прошлые находки и delta (для повторного ревью) или полный diff:
+- RED-evidence, тесты и evidence (claims сверены с файлами):
 - Ослабление тестов/CI:
 - Authz, секреты, PII, ошибки, откат:
 - A11y, состояния, perf-бюджет:
 - Drift: старые имена, будущее как текущее, обещание теста = ссылка,
   `No doc change`.
 - Trace: task → change → PR → review → evidence → status.
+
+Tier-aware: T0 — ссылки/факты/`No spec change`/`verifyT0`; T1 — стандартный
+чек-лист; T2 — дополнительно threat model, contract/property, runbook/rollback,
+SLO/логи по DoD проекта.
 
 PO ACCEPT/REJECT и обзор спринта — отдельная церемония в
 `.scrum/sprints/NN/review.md` по шаблону `assets/review.md`.

@@ -154,7 +154,7 @@ export function changedTestFiles(changed: string[], config: LoopConfig): string[
 
 export function validateReviewFile(
   source: string,
-  expected: { task: string; round: number; reviewer: string; pr?: number | null },
+  expected: { task: string; round: number; reviewer: string; pr?: number | null; head?: string | null },
 ): ReviewMeta {
   const { meta } = parseReview(source);
   if (meta.task !== expected.task) throw new Error(`review task ${meta.task} != ${expected.task}`);
@@ -164,6 +164,12 @@ export function validateReviewFile(
   }
   if (expected.pr !== undefined && expected.pr !== null) {
     if (meta.pr !== null && meta.pr !== expected.pr) throw new Error(`review pr ${meta.pr} != ${expected.pr}`);
+  }
+  if (expected.head !== undefined && expected.head !== null) {
+    if (meta.head === null) throw new Error("review head is missing");
+    if (meta.head !== expected.head.toLowerCase()) {
+      throw new Error(`review head ${meta.head} != ${expected.head.toLowerCase()}`);
+    }
   }
   return meta;
 }

@@ -56,6 +56,10 @@ export function defaultConfig(): LoopConfig {
       ceiling: 2,
     },
     onLimit: "pause",
+    review: {
+      rereviewScope: "delta",
+      fullRereviewThresholdLines: 600,
+    },
     agent: {
       adapter: "opencode",
       opencode: {
@@ -275,6 +279,12 @@ export function validateConfig(config: LoopConfig, options: { requireVerify?: bo
   if (config.wip.limit > config.wip.ceiling) push("wip.limit must be <= wip.ceiling");
   if (config.wip.ceiling > 6) push("wip.ceiling must be <= 6");
   if (!["pause", "defer"].includes(config.onLimit)) push("onLimit must be pause or defer");
+  if (!["delta", "full"].includes(config.review.rereviewScope)) {
+    push("review.rereviewScope must be delta or full");
+  }
+  if (!Number.isInteger(config.review.fullRereviewThresholdLines) || config.review.fullRereviewThresholdLines < 0) {
+    push("review.fullRereviewThresholdLines must be a non-negative integer");
+  }
 
   if (!["opencode", "fake"].includes(config.agent.adapter)) push("agent.adapter must be opencode or fake");
   if (config.agent.opencode.mode !== "run") {

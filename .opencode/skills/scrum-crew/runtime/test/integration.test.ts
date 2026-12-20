@@ -27,7 +27,7 @@ const APPROVE_REVIEW = {
     {
       path: "{{reviewPath}}",
       content:
-        "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nblocking: []\n---\n\n# Review\n\nApproved.\n",
+        "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nhead: \"{{head}}\"\nblocking: []\n---\n\n# Review\n\nApproved.\n",
     },
   ],
   exitCode: 0,
@@ -107,7 +107,7 @@ test("REJECT -> fix -> APPROVE runs two review rounds and finishes", () => {
         {
           path: "{{reviewPath}}",
           content:
-            "---\ntask: \"{{task}}\"\nverdict: REQUEST_CHANGES\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nblocking:\n  - severity: P2\n    file: src/answer.mjs:1\n    finding: \"Add a comment explaining the constant.\"\n---\n\n# Review\n\nPlease add a comment.\n",
+            "---\ntask: \"{{task}}\"\nverdict: REQUEST_CHANGES\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nhead: \"{{head}}\"\nblocking:\n  - severity: P2\n    file: src/answer.mjs:1\n    finding: \"Add a comment explaining the constant.\"\n---\n\n# Review\n\nPlease add a comment.\n",
         },
       ],
       exitCode: 0,
@@ -137,6 +137,77 @@ test("REJECT -> fix -> APPROVE runs two review rounds and finishes", () => {
   const parsed = JSON.parse(status.stdout) as { active_run: { processedTasks: string[]; status: string } };
   assert.equal(parsed.active_run.status, "finished");
   assert.deepEqual(parsed.active_run.processedTasks, ["01.1"]);
+  const reviewEvents = readFileSync(join(project, ".scrum/events.jsonl"), "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line) as { type: string; data: Record<string, any> })
+    .filter((event) => event.type === "review_verdict");
+  const round1 = reviewEvents.find((event) => event.data.round === 1);
+  const round2 = reviewEvents.find((event) => event.data.round === 2);
+  assert.equal(round1?.data.scope, "full");
+  assert.equal(round2?.data.scope, "delta");
+  assert.equal(round2?.data.previousHead, round1?.data.head);
+  assert.ok((round2?.data.deltaLines ?? 0) > 0);
+  assert.match(String(round2?.data.head), /^[0-9a-f]{40}$/);
+  assert.deepEqual(round1?.data.severity, { P0: 0, P1: 0, P2: 1, P3: 0 });
+  assert.ok(typeof round1?.data.durationMs === "number");
+});
+
+test("T2 security re-review also uses delta scope and keeps its previous findings", () => {
+  const project = copyFixture((dir) => {
+    editFile(dir, ".scrum/sprints/01/tasks/01.1/brief.md", (content) => content.replace("tier: T1", "tier: T2"));
+    const scenario = readScenario(dir);
+    scenario.steps["security:1"] = {
+      writes: [{
+        path: "{{securityReviewPath}}",
+        content:
+          "---\ntask: \"{{task}}\"\nverdict: REQUEST_CHANGES\npr: null\nround: {{round}}\nreviewer: \"scrum-security-reviewer\"\nhead: \"{{head}}\"\nblocking:\n  - severity: P1\n    file: src/answer.mjs:1\n    finding: \"Fix the boundary check.\"\n---\n\n# Security review\n\n## Перепроверено\n",
+      }],
+      exitCode: 0,
+      usage: { tokens: 10, costUsd: 0.001 },
+    };
+    scenario.steps["worker:2"] = {
+      writes: [
+        { path: "src/answer.mjs", content: "// boundary checked\nexport function answer() {\n  return 42;\n}\n" },
+        { path: "{{taskDir}}/report.md", content: "# Report\n\nFixed security.\n" },
+        { path: "{{taskDir}}/handoff.md", content: "# Handoff\n\nDone.\n" },
+        { path: "{{taskDir}}/evidence/worker-2.txt", content: "security fix\n" },
+      ],
+      exitCode: 0,
+      usage: { tokens: 20, costUsd: 0.002 },
+    };
+    scenario.steps["reviewer:2"] = {
+      writes: [{
+        path: "{{reviewPath}}",
+        content:
+          "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nhead: \"{{head}}\"\nblocking: []\n---\n\n# Review\n\n## Перепроверено\n",
+      }],
+      exitCode: 0,
+      usage: { tokens: 10, costUsd: 0.001 },
+    };
+    scenario.steps["security:2"] = {
+      writes: [{
+        path: "{{securityReviewPath}}",
+        content:
+          "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-security-reviewer\"\nhead: \"{{head}}\"\nblocking: []\n---\n\n# Security review\n\n## Перепроверено\n",
+      }],
+      exitCode: 0,
+      usage: { tokens: 10, costUsd: 0.001 },
+    };
+    writeScenario(dir, scenario);
+  });
+  const result = runCli(project, ["run", "--sprint", "1"]);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  const events = readFileSync(join(project, ".scrum/events.jsonl"), "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line) as { type: string; data: Record<string, any> });
+  const securityReviews = events.filter((event) => event.type === "review_verdict" && event.data.security === true);
+  assert.equal(securityReviews.length, 2);
+  assert.equal(securityReviews[0]?.data.scope, "full");
+  assert.equal(securityReviews[1]?.data.scope, "delta");
+  assert.equal(securityReviews[1]?.data.previousHead, securityReviews[0]?.data.head);
+  assert.equal(securityReviews[0]?.data.severity?.P1, 1);
 });
 
 test("verify failures exhaust attempts and pause the run", () => {
@@ -324,7 +395,7 @@ test("T2 task requires a security reviewer APPROVE artifact", () => {
         {
           path: "{{securityReviewPath}}",
           content:
-            "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-security-reviewer\"\nblocking: []\n---\n\n# Security review\n\nNo authz or PII issues.\n",
+            "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-security-reviewer\"\nhead: \"{{head}}\"\nblocking: []\n---\n\n# Security review\n\nNo authz or PII issues.\n",
         },
       ],
       exitCode: 0,
@@ -347,7 +418,7 @@ test("invalid review frontmatter fails closed", () => {
         {
           path: "{{reviewPath}}",
           content:
-            "---\ntask: \"{{task}}\"\nverdict: REQUEST_CHANGES\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nblocking: []\n---\n\nInvalid.\n",
+            "---\ntask: \"{{task}}\"\nverdict: REQUEST_CHANGES\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nhead: \"{{head}}\"\nblocking: []\n---\n\nInvalid.\n",
         },
       ],
       exitCode: 0,

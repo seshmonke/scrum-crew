@@ -55,7 +55,7 @@ function completedFixture(options: { change?: string; tasksMd?: string; tier?: s
     writeFile(
       dir,
       ".scrum/reviews/01-01.1-r1.md",
-      "---\ntask: \"01.1\"\nverdict: APPROVE\npr: null\nround: 1\nreviewer: \"scrum-reviewer\"\nblocking: []\n---\n\n# Review\n\nApproved.\n",
+      "---\ntask: \"01.1\"\nverdict: APPROVE\npr: null\nround: 1\nreviewer: \"scrum-reviewer\"\nhead: \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\nblocking: []\n---\n\n# Review\n\nApproved.\n",
     );
     if (change !== "No spec change: fixture") {
       writeFile(
@@ -137,7 +137,7 @@ test("close validator requires an APPROVE review and T2 security approval", () =
   writeFile(
     rejected,
     ".scrum/reviews/01-01.1-r1.md",
-    "---\ntask: \"01.1\"\nverdict: REQUEST_CHANGES\npr: null\nround: 1\nreviewer: \"scrum-reviewer\"\nblocking:\n  - severity: P2\n    file: src/answer.mjs:1\n    finding: \"Not fixed.\"\n---\n\n# Review\n",
+    "---\ntask: \"01.1\"\nverdict: REQUEST_CHANGES\npr: null\nround: 1\nreviewer: \"scrum-reviewer\"\nhead: \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\nblocking:\n  - severity: P2\n    file: src/answer.mjs:1\n    finding: \"Not fixed.\"\n---\n\n# Review\n",
   );
   const changesRequested = runCli(rejected, ["close", "--sprint", "1", "--dry-run"]);
   assert.equal(changesRequested.status, 3, changesRequested.stderr + changesRequested.stdout);
@@ -150,7 +150,7 @@ test("close validator requires an APPROVE review and T2 security approval", () =
   writeFile(
     t2,
     ".scrum/reviews/01-01.1-security-r1.md",
-    "---\ntask: \"01.1\"\nverdict: APPROVE\npr: null\nround: 1\nreviewer: \"scrum-security-reviewer\"\nblocking: []\n---\n\n# Security review\n\nApproved.\n",
+    "---\ntask: \"01.1\"\nverdict: APPROVE\npr: null\nround: 1\nreviewer: \"scrum-security-reviewer\"\nhead: \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\nblocking: []\n---\n\n# Security review\n\nApproved.\n",
   );
   const passed = runCli(t2, ["close", "--sprint", "1", "--dry-run"]);
   assert.equal(passed.status, 0, passed.stderr + passed.stdout);
@@ -216,4 +216,50 @@ test("close validator rejects mismatched review metadata, sprint and verify evid
   const evidenceResult = runCli(badEvidence, ["close", "--sprint", "1", "--dry-run"]);
   assert.equal(evidenceResult.status, 3, evidenceResult.stderr + evidenceResult.stdout);
   assert.match(evidenceResult.stderr, /verify|PASS|head/i);
+});
+
+test("close accepts legacy review without head with warning and rejects head mismatches", () => {
+  const head = "a".repeat(40);
+  const legacy = completedFixture();
+  writeFile(
+    legacy,
+    ".scrum/reviews/01-01.1-r1.md",
+    "---\ntask: \"01.1\"\nverdict: APPROVE\npr: null\nround: 1\nreviewer: \"scrum-reviewer\"\nblocking: []\n---\n\n# Review\n\nApproved.\n",
+  );
+  const legacyResult = runCli(legacy, ["close", "--sprint", "1", "--dry-run"]);
+  assert.equal(legacyResult.status, 0, legacyResult.stderr + legacyResult.stdout);
+  assert.match(legacyResult.stdout, /legacy.*review.*has no head/i);
+
+  const eventWithHead = completedFixture();
+  writeFileSync(
+    join(eventWithHead, ".scrum/events.jsonl"),
+    `${JSON.stringify({ ts: "2026-12-20T10:00:00.000Z", run: "run-1", task: "01.1", type: "task_done", actor: "runtime", data: { commit: "abc", pr: null } })}\n` +
+      `${JSON.stringify({ ts: "2026-12-20T10:01:00.000Z", run: "run-1", task: "01.1", type: "review_verdict", actor: "runtime", data: { verdict: "APPROVE", round: 1, blocking: 0, head } })}\n`,
+  );
+  writeFile(
+    eventWithHead,
+    ".scrum/reviews/01-01.1-r1.md",
+    "---\ntask: \"01.1\"\nverdict: APPROVE\npr: null\nround: 1\nreviewer: \"scrum-reviewer\"\nblocking: []\n---\n\n# Review\n\nApproved.\n",
+  );
+  const newMissingHead = runCli(eventWithHead, ["close", "--sprint", "1", "--dry-run"]);
+  assert.equal(newMissingHead.status, 3, newMissingHead.stderr + newMissingHead.stdout);
+  assert.match(newMissingHead.stderr, /no head.*review_verdict records a head/i);
+
+  const wrongHead = completedFixture();
+  editFile(wrongHead, ".scrum/reviews/01-01.1-r1.md", (content) =>
+    content.replace(head, "b".repeat(40)),
+  );
+  const wrongHeadResult = runCli(wrongHead, ["close", "--sprint", "1", "--dry-run"]);
+  assert.equal(wrongHeadResult.status, 3, wrongHeadResult.stderr + wrongHeadResult.stdout);
+  assert.match(wrongHeadResult.stderr, /no matching passing verify evidence/i);
+
+  const wrongEvent = completedFixture();
+  writeFileSync(
+    join(wrongEvent, ".scrum/events.jsonl"),
+    `${JSON.stringify({ ts: "2026-12-20T10:00:00.000Z", run: "run-1", task: "01.1", type: "task_done", actor: "runtime", data: { commit: "abc", pr: null } })}\n` +
+      `${JSON.stringify({ ts: "2026-12-20T10:01:00.000Z", run: "run-1", task: "01.1", type: "review_verdict", actor: "runtime", data: { verdict: "APPROVE", round: 1, blocking: 0, head: "b".repeat(40) } })}\n`,
+  );
+  const wrongEventResult = runCli(wrongEvent, ["close", "--sprint", "1", "--dry-run"]);
+  assert.equal(wrongEventResult.status, 3, wrongEventResult.stderr + wrongEventResult.stdout);
+  assert.match(wrongEventResult.stderr, /head .* != event head/i);
 });

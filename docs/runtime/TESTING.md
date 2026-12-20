@@ -54,7 +54,7 @@ Node 26 исполняет `.ts` нативно, поэтому сборка н�
       "writes": [
         {
           "path": "{{reviewPath}}",
-          "content": "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nblocking: []\n---\n\n# Review\n"
+          "content": "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-reviewer\"\nhead: \"{{head}}\"\nblocking: []\n---\n\n# Review\n"
         }
       ],
       "exitCode": 0,
@@ -64,7 +64,7 @@ Node 26 исполняет `.ts` нативно, поэтому сборка н�
       "writes": [
         {
           "path": "{{securityReviewPath}}",
-          "content": "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-security-reviewer\"\nblocking: []\n---\n"
+          "content": "---\ntask: \"{{task}}\"\nverdict: APPROVE\npr: null\nround: {{round}}\nreviewer: \"scrum-security-reviewer\"\nhead: \"{{head}}\"\nblocking: []\n---\n"
         }
       ]
     }
@@ -93,7 +93,9 @@ Node 26 исполняет `.ts` нативно, поэтому сборка н�
 
 Плейсхолдеры подставляются в `path` и `content`: `{{taskDir}}`,
 `{{reviewPath}}`, `{{securityReviewPath}}`, `{{task}}`, `{{sprint}}`,
-`{{round}}`, `{{attempt}}`, `{{role}}`.
+`{{round}}`, `{{attempt}}`, `{{role}}`, `{{head}}` (полный SHA текущего
+HEAD worktree). Новые review-сценарии обязаны писать `head`, иначе рантайм
+отклонит артефакт.
 
 `{{reviewPath}}` даёт `.scrum/reviews/NN-<task>-r<round>.md`;
 `{{securityReviewPath}}` — `.scrum/reviews/NN-<task>-security-r<round>.md`.
@@ -151,8 +153,10 @@ fake-адаптере:
 - вопрос worker'а → `answer` → продолжение;
 - human gate → `approve` → продолжение;
 - `onLimit: "defer"`;
-- T2 с security-reviewer;
-- невалидный review frontmatter → fail closed;
+- T2 с security-reviewer и delta-повторным security-review;
+- невалидный review frontmatter и отсутствующий/несовпадающий `head` → fail closed;
+- APPROVE, затем изменение содержимого после ревью → `review_invalidated`, merge заблокирован;
+- legacy-review без `head` читается `close` с предупреждением;
 - RED-проба, которая не падает на базовом коммите;
 - `init` без перезаписи;
 - мягкий `stop` и аварийный `.scrum/STOP`;
@@ -160,7 +164,11 @@ fake-адаптере:
 
 Юнит-тесты:
 
-- `config.test.ts` — дефолты, ошибки, merge, неизвестные ключи, hash;
+- `config.test.ts` — дефолты, ошибки, merge, неизвестные ключи, `review.*`, hash;
+- `adapters.test.ts` — OpenCode export/stream, свежая и возобновлённая сессия без двойного счёта, legacy-сессия без baseline, отсутствие usage, fake-адаптер;
+- `review-scope.test.ts` — full/delta, прошлые находки, порог, legacy-ревью и отсутствие артефакта, security delta и промпты;
+- `exact-head.test.ts` — head в review/событиях, чистый rebase с тем же diff, rebase с изменённым diff блокирует merge;
+- `metrics.test.ts` — агрегаты ревью, P0–P3, scope, usage, старые события и CLI `metrics`;
 - `frontmatter.test.ts` — разбор и валидация brief/review;
 - `gates.test.ts` — owns, protected, размер, артефакты, evidence;
 - `machine.test.ts` — таблица переходов состояний;
@@ -234,8 +242,8 @@ fixture-прогоне:
 
 - Живой вызов модели через OpenCode и реальный формат usage из
   `opencode session export`. Формат зафиксирован по OpenAPI; адаптер
-  разбирает `cost`/`tokens` рекурсивно и при отсутствии usage пишет
-  предупреждение.
+  разбирает `cost`/`tokens` рекурсивно, вычитает сохранённую базу сессии и
+  при отсутствии usage пишет предупреждение.
 - Реальный поток `opencode run --format json` для облачков действий:
   `activity.ts` проверен на фикстурах `tool_use`; если версия OpenCode
   изменит поля, парсер пропустит строку и облачко останется на уровне

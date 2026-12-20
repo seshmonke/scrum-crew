@@ -176,6 +176,25 @@ test("template task limits agree and all relative documentation links resolve", 
   }
 });
 
+test("review contract docs cover exact head, delta, two-reviewer limit and PR size guidance", () => {
+  const reviewer = readFileSync(join(skillRoot, "assets/review-task.md"), "utf8");
+  const quality = readFileSync(join(skillRoot, "references/git-quality.md"), "utf8");
+  const config = readFileSync(join(repoRoot, "docs/runtime/CONFIG.md"), "utf8");
+  const decisions = readFileSync(join(repoRoot, "docs/runtime/DECISIONS.md"), "utf8");
+  assert.match(reviewer, /head:/);
+  assert.match(reviewer, /## Перепроверено/);
+  assert.match(quality, /два взгляда/i);
+  assert.match(quality, /400–600/);
+  assert.match(quality, /gates\.securityReviewTiers/);
+  assert.match(config, /review\.rereviewScope/);
+  assert.match(config, /fullRereviewThresholdLines/);
+  assert.match(decisions, /R33\. Exact-head/);
+  assert.match(decisions, /R35\. Потолок в два взгляда/);
+  for (const file of [reviewer, quality, config, decisions]) {
+    assert.doesNotMatch(file, /Local Hand/i);
+  }
+});
+
 test("public repository check passes on tracked files", () => {
   const result = spawnSync(process.execPath, [join(skillRoot, "scripts/check-public.mjs")], {
     cwd: repoRoot,

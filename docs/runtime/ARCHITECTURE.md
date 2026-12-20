@@ -25,8 +25,10 @@
   src/loop-context.ts EXIT, опции и LoopContext
   src/loop-support.ts состояние, persist, лимиты, STOP, brief hash
   src/loop-prompts.ts prompt worker/reviewer и вопрос
+  src/review-scope.ts выбор full/delta, прошлый артефакт и статистика delta
   src/loop-review.ts  verify, RED-проба, ревью и approve
-  src/loop-merge.ts   идемпотентный merge, PR/checks, завершение задачи
+  src/loop-merge.ts   идемпотентный merge, PR/checks, exact-head проверка
+  src/metrics.ts      агрегаты ревью по events.jsonl и run.json
   src/util.ts         атомарная запись, glob, пути, утилиты
   src/tail.ts         чтение хвоста файла и разбор завершённых строк
   src/activity.ts     разбор NDJSON OpenCode в безопасные действия инструментов
@@ -117,10 +119,10 @@ sequenceDiagram
   R->>G: commit изменений задачи
   R->>V: owns, protected, размер, RED-проба, verify
   V-->>R: exit code + evidence
-  R->>Rev: brief, diff, report, evidence (свежая сессия)
-  Rev-->>R: .scrum/reviews/NN-<task>-r<n>.md
-  R->>R: YAML frontmatter: APPROVE / REQUEST_CHANGES
-  R->>V: rebase/merge base + повторный verify
+  R->>Rev: brief, diff, report, evidence, head, scope (свежая сессия)
+  Rev-->>R: .scrum/reviews/NN-<task>-r<n>.md с head
+  R->>R: YAML frontmatter: APPROVE / REQUEST_CHANGES + exact head
+  R->>V: rebase/merge base + повторный verify + сверка diff с отревьюенным
   R->>GH: push + PR + label reviewed + checks
   GH-->>R: checks pass
   R->>GH: squash-merge
@@ -145,10 +147,14 @@ permissions запрещают запись состояния, внешние �
 субагентов, push и merge. Это защищает от молчаливого отката OpenCode на
 агента по умолчанию.
 
-Использование токенов берётся из `opencode session export <sessionID>`.
-Поток `--format json` служит для `sessionID`, логов и диагностики; при
-отсутствии экспорта допускается оценка по `step_finish`, но она помечается
-предупреждением. Нет usage — бюджет по стоимости и токенам не блокирует,
+Использование токенов берётся из `opencode session export <sessionID>` с
+вычетом накопленной базы из `run.json.usage.sessions` по `sessionId`: один
+вызов добавляет только прирост, поэтому возобновлённая сессия не удваивает
+расход. Поток `--format json` служит для `sessionID`, логов, диагностики и
+fallback по `step_finish` (расход текущего вызова), если экспорт недоступен.
+Для старой возобновлённой сессии без базы накопленный экспорт не
+вычитается вслепую: используется stream, иначе `usageMissing` и
+предупреждение. Нет usage — бюджет по стоимости и токенам не блокирует,
 пишется событие `budget_warning`. Лог шага пишется на диск по мере
 поступления чанков, поэтому его хвост доступен во время работы шага.
 
@@ -164,6 +170,9 @@ events.jsonl, run.json, state.json, board.json, brief.md
                                             (кеш 20k, дозапись)  (GET)          (SVG/DOM)
 ```
 
+- `crew-loop metrics --sprint N [--json]` читает `events.jsonl` и
+  `runs/*/run.json`, не меняет файлы и печатает агрегаты ревью: число,
+  `REQUEST_CHANGES`, P0–P3, scope, длительность, usage и долю стоимости.
 - `commandUi` поднимает `startUiServer` на `127.0.0.1` (порт по умолчанию
   4780) и печатает адрес; браузер открывается через `xdg-open`/`open`/`cmd`
   и не является обязательным.

@@ -31,6 +31,8 @@ test("validateConfig rejects invalid limits, modes and patterns", () => {
   config.github.mergeStrategy = "merge" as "squash";
   config.openspec.enabled = "sometimes" as "auto";
   config.gates.redProbeExpectedPattern = "[";
+  config.review.rereviewScope = "sometimes" as "delta";
+  config.review.fullRereviewThresholdLines = -1;
   const errors = validateConfig(config);
   for (const fragment of [
     "pauseAtBudgetRatio",
@@ -40,6 +42,8 @@ test("validateConfig rejects invalid limits, modes and patterns", () => {
     "only squash",
     "openspec.enabled",
     "regular expression",
+    "review.rereviewScope",
+    "review.fullRereviewThresholdLines",
   ]) {
     assert.ok(errors.some((error) => error.includes(fragment)), `missing error for ${fragment}: ${errors.join("; ")}`);
   }
@@ -67,7 +71,14 @@ test("mergeConfig merges nested overrides and rejects unknown keys and wrong typ
   assert.equal(merged.git.remote, null);
   assert.equal(merged.openspec.enabled, false);
   assert.equal(merged.limits.maxAttempts, 3);
+  assert.equal(merged.review.rereviewScope, "delta");
+  assert.equal(merged.review.fullRereviewThresholdLines, 600);
   assert.throws(() => mergeConfig(defaultConfig(), { commands: { nope: true } }), /unknown key/);
+  assert.throws(() => mergeConfig(defaultConfig(), { review: { nope: true } }), /unknown key/);
+  assert.equal(
+    (mergeConfig(defaultConfig(), { review: { rereviewScope: "full" } }) as LoopConfig).review.fullRereviewThresholdLines,
+    600,
+  );
   assert.throws(() => mergeConfig(defaultConfig(), { limits: { maxAttempts: "3" } }), /expected number/);
   assert.throws(() => mergeConfig(defaultConfig(), { commands: [] }), /expected object/);
   assert.throws(() => mergeConfig(defaultConfig(), { wip: { limit: [] } }), /expected number/);

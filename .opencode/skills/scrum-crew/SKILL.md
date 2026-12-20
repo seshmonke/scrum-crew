@@ -51,6 +51,7 @@ description: "Проводит Init, планирование и церемон�
 ```bash
 node .opencode/skills/scrum-crew/runtime/src/cli.ts validate
 node .opencode/skills/scrum-crew/runtime/src/cli.ts close --sprint N --dry-run
+node .opencode/skills/scrum-crew/runtime/src/cli.ts metrics --sprint N
 node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint N --dry-run
 node .opencode/skills/scrum-crew/runtime/src/cli.ts run --sprint N
 node .opencode/skills/scrum-crew/runtime/src/cli.ts check-upgrade
@@ -158,9 +159,12 @@ worktree вручную. После завершения run артефакты 
 - Роль — шляпа; один owner на задачу.
 - Автор не ревьюит себя; рантайм не даёт агентам push/merge/PR.
 - Reviewer пишет `.scrum/reviews/NN-<task>-r<n>.md` со строгим YAML
-  frontmatter: `task`, `verdict`, `pr`, `round`, `reviewer`, `blocking`.
-- Security-reviewer для T2 пишет
-  `.scrum/reviews/NN-<task>-security-r<n>.md` в том же формате.
+  frontmatter: `task`, `verdict`, `pr`, `round`, `reviewer`, `head`,
+  `blocking`; `head` — полный SHA проверенного коммита.
+- Security-reviewer для Tier из `gates.securityReviewTiers` (по умолчанию
+  T2) пишет `.scrum/reviews/NN-<task>-security-r<n>.md` в том же формате.
+  Повторный раунд по умолчанию идёт в delta-режиме; подробности —
+  `references/git-quality.md`, `assets/review-task.md`, `docs/runtime/`.
 - Worker пишет код, тесты, `report.md`, `handoff.md`, `evidence/`, не
   делает commit/push/PR; коммит и merge выполняет рантайм.
 - Human gates: концепт, прод, секреты, безопасность, внешние гейты —
@@ -232,8 +236,8 @@ worktree вручную. После завершения run артефакты 
       `crew-loop approve`.
 - [ ] У задачи есть durable-папка `.scrum/sprints/NN/tasks/<id>/` с brief,
       report, handoff, evidence.
-- [ ] Review-артефакт в `.scrum/reviews/` с task id, round, verdict и
-      blocking; для T2 есть security-review.
+- [ ] Review-артефакт в `.scrum/reviews/` с task id, round, reviewer,
+      head, verdict и blocking; для T2 есть security-review.
 - [ ] `verify` прогнан рантаймом; evidence лежит в `evidence/`.
 - [ ] Мерж последовательный; main зелёный; force push не использовался.
 - [ ] Trace-таблица синхронизирована на обзоре/закрытии.

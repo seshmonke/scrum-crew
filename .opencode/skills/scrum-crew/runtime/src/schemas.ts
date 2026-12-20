@@ -195,6 +195,22 @@ export function validateRunValue(value: unknown): string[] {
     if (value.usage.byRole !== undefined && !isObject(value.usage.byRole)) {
       errors.push("run.json: usage.byRole must be an object");
     }
+    if (value.usage.sessions !== undefined) {
+      if (!isObject(value.usage.sessions)) errors.push("run.json: usage.sessions must be an object");
+      else {
+        for (const [sessionId, entry] of Object.entries(value.usage.sessions)) {
+          if (sessionId.trim() === "" || !isObject(entry)) {
+            errors.push("run.json: usage.sessions entries must be objects keyed by session id");
+            continue;
+          }
+          for (const key of ["tokens", "costUsd"]) {
+            if (entry[key] !== null && !(typeof entry[key] === "number" && Number.isFinite(entry[key] as number))) {
+              errors.push(`run.json: usage.sessions.${sessionId}.${key} must be number or null`);
+            }
+          }
+        }
+      }
+    }
     if (typeof value.usage.usageMissing !== "boolean") errors.push("run.json: usage.usageMissing must be boolean");
   }
   if (!Array.isArray(value.processedTasks) || !value.processedTasks.every((entry) => isString(entry) && isSafeId(entry))) {
@@ -262,6 +278,9 @@ export function validateRunValue(value: unknown): string[] {
       if (value.merge.commit !== undefined && value.merge.commit !== null && !isString(value.merge.commit)) {
         errors.push("run.json: merge.commit must be a string or null");
       }
+      if (value.merge.reviewHead !== undefined && value.merge.reviewHead !== null && !isString(value.merge.reviewHead)) {
+        errors.push("run.json: merge.reviewHead must be a string or null");
+      }
     }
   }
   return errors;
@@ -295,6 +314,42 @@ export function validateEventsText(text: string): string[] {
     }
     if (parsed.data !== undefined && !isObject(parsed.data)) {
       errors.push(`events.jsonl:${index + 1}: data must be an object`);
+    } else if (
+      isObject(parsed.data) &&
+      (parsed.type === "review_started" || parsed.type === "review_verdict")
+    ) {
+      const data = parsed.data;
+      if (data.head !== undefined && (typeof data.head !== "string" || !/^[0-9a-f]{40}$/.test(data.head))) {
+        errors.push(`events.jsonl:${index + 1}: review head must be a full 40-character git SHA`);
+      }
+      if (data.scope !== undefined && data.scope !== "full" && data.scope !== "delta") {
+        errors.push(`events.jsonl:${index + 1}: review scope must be full or delta`);
+      }
+      if (data.blocking !== undefined && (!Number.isInteger(data.blocking) || (data.blocking as number) < 0)) {
+        errors.push(`events.jsonl:${index + 1}: review blocking must be a non-negative integer`);
+      }
+      if (data.severity !== undefined) {
+        if (!isObject(data.severity)) errors.push(`events.jsonl:${index + 1}: review severity must be an object`);
+        else {
+          for (const key of ["P0", "P1", "P2", "P3"]) {
+            const value = data.severity[key];
+            if (!Number.isInteger(value) || (value as number) < 0) {
+              errors.push(`events.jsonl:${index + 1}: review severity.${key} must be a non-negative integer`);
+            }
+          }
+        }
+      }
+      if (data.usage !== undefined && data.usage !== null) {
+        if (!isObject(data.usage)) errors.push(`events.jsonl:${index + 1}: review usage must be an object or null`);
+        else {
+          for (const key of ["tokens", "costUsd"]) {
+            const value = data.usage[key];
+            if (value !== null && value !== undefined && (typeof value !== "number" || !Number.isFinite(value))) {
+              errors.push(`events.jsonl:${index + 1}: review usage.${key} must be a number or null`);
+            }
+          }
+        }
+      }
     }
   });
   return errors;
@@ -406,7 +461,7 @@ export function parseBrief(source: string, options: { requireRole?: boolean } = 
 export function parseReview(source: string): { meta: ReviewMeta; body: string } {
   const { data, body } = parseFrontmatter(source);
   const errors: string[] = [];
-  const allowed = new Set(["task", "verdict", "pr", "round", "reviewer", "blocking"]);
+  const allowed = new Set(["task", "verdict", "pr", "round", "reviewer", "head", "blocking"]);
   for (const key of Object.keys(data)) {
     if (!allowed.has(key)) errors.push(`review: unknown key ${key}`);
   }
@@ -423,6 +478,14 @@ export function parseReview(source: string): { meta: ReviewMeta; body: string } 
   const round = data.round;
   if (!Number.isInteger(round) || (round as number) < 1) errors.push("review: round must be a positive integer");
   const reviewer = requireString(data, "reviewer", "review", errors);
+  let head: string | null = null;
+  if (Object.hasOwn(data, "head")) {
+    if (typeof data.head !== "string" || !/^[0-9a-fA-F]{40}$/.test(data.head)) {
+      errors.push("review: head must be a full 40-character git SHA");
+    } else {
+      head = data.head.toLowerCase();
+    }
+  }
   const blockingRaw = data.blocking;
   const blocking: ReviewFinding[] = [];
   if (!Array.isArray(blockingRaw)) {
@@ -474,6 +537,7 @@ export function parseReview(source: string): { meta: ReviewMeta; body: string } 
       pr: pr as number | null,
       round: round as number,
       reviewer,
+      head,
       blocking,
     },
     body,

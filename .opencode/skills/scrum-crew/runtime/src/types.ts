@@ -25,6 +25,10 @@ export interface LoopConfig {
     ceiling: number;
   };
   onLimit: "pause" | "defer";
+  review: {
+    rereviewScope: "delta" | "full";
+    fullRereviewThresholdLines: number;
+  };
   agent: {
     adapter: "opencode" | "fake";
     opencode: {
@@ -171,6 +175,7 @@ export interface MergeIntent {
   title: string;
   status: "pending" | "merged";
   commit?: string | null;
+  reviewHead?: string | null;
 }
 
 export interface RunState {
@@ -199,6 +204,7 @@ export interface RunState {
     taskCostUsd: number | null;
     byTask: Record<string, Usage>;
     byRole?: Record<string, Usage>;
+    sessions?: Record<string, Usage>;
     usageMissing: boolean;
   };
   processedTasks: string[];
@@ -255,6 +261,7 @@ export interface ReviewMeta {
   pr: number | null;
   round: number;
   reviewer: string;
+  head: string | null;
   blocking: ReviewFinding[];
 }
 

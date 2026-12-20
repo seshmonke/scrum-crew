@@ -4,7 +4,7 @@
 Одна команда, 15 ролей, спринт 4–8 часов, OpenSpec для поведения,
 монорепозиторий, последовательный merge train.
 
-Статус: **v0.12.0**. Продукт и стек не входят — они определяются на стадии
+Статус: **v0.13.0**. Продукт и стек не входят — они определяются на стадии
 Init в каждом проекте. Сборку задач исполняет `crew-loop`; ручной
 LLM-оркестратор заменён детерминированным рантаймом.
 
@@ -227,7 +227,7 @@ rollback — `.opencode/skills/scrum-crew/references/upgrade.md`. История
     scrum-methodology-auditor.md
 template/                  # каркас проекта для Init
   .scrum/README.md         # карта входа (INIT)
-docs/                      # дизайн, SCHEME.md, RAPTOR-v0.12.md, 100 источников
+docs/                      # дизайн, SCHEME.md, RAPTOR-v0.13.md, 100 источников
   runtime/                 # документация crew-loop (10 файлов)
 .scrum/                    # dry-run пример карты и task workspace
                            # (не ставится)
@@ -264,8 +264,10 @@ AGENTS.md                                  проект
   снимок, не склад фактов.
 - Brief/report/handoff/evidence живут в task-папке с frontmatter; во время
   run чекпоинты лежат в `.scrum/runs/<id>/checkpoints/`.
-- Task review — `.scrum/reviews/NN-<task>-r<n>.md` со строгим frontmatter;
-  T2 требует security-review.
+- Task review — `.scrum/reviews/NN-<task>-r<n>.md` со строгим frontmatter,
+  включая `head` — полный SHA проверенного коммита; T2 требует security-review.
+  Раунд 1 полный, повторные по умолчанию delta; события и `crew-loop metrics`
+  дают телеметрию ревью. Подробности — `docs/runtime/CONTRACTS.md` и `CONFIG.md`.
 - PR задачи правит host-файл или пишет `No doc change: <причина>`.
 - Ревью проверяет drift и «обещание теста = ссылка на тест».
 - Dry-run пример — `.scrum/sprints/99/` в репозитории скилла.

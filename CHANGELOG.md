@@ -1,5 +1,49 @@
 # Changelog
 
+## v0.13.0 — 2026-12-20
+
+### Added
+
+- **Exact-head trace:** review frontmatter получил `head` (полный 40-символьный
+  SHA), рантайм валидирует его на момент ревью, пишет в `review_started` /
+  `review_verdict` и сверяет primary/security review. Перед merge diff задачи
+  без runtime-артефактов сравнивается с отревьюенным до и после sync базы и
+  после merge-verify; rebase с тем же diff допустим, изменение содержимого
+  блокирует merge (`review_invalidated`, возврат в `FIXING`). `close` читает
+  legacy-ревью без `head` с предупреждением и проверяет `head` против
+  verify-evidence и событий.
+- **Scoped re-review:** раунд 1 — full; раунд ≥ 2 по умолчанию delta с прошлыми
+  находками, `previousHead`, списком файлов и статистикой. Конфиг
+  `review.rereviewScope: "delta" | "full"` и
+  `review.fullRereviewThresholdLines` (дефолт 600); fallback на full при
+  отсутствии/невалидности/legacy прошлого артефакта. Security-reviewer работает
+  в delta по своим находкам.
+- **Телеметрия ревью:** события содержат `scope`, `head`, `previousHead`,
+  `deltaLines`, `role`, `model`, `severity` P0–P3, `durationMs` и usage
+  конкретного ревью. Команда `crew-loop metrics --sprint N [--json]` считает
+  число ревью, долю `REQUEST_CHANGES`, P0–P3, время, токены/стоимость и долю
+  стоимости ревью по задачам и ролям; старые события читаются как неполные.
+- **Высокосигнальные промпты и роли:** обновлены `reviewPrompt`, карточки
+  reviewer/security-reviewer, `assets/review-task.md`, роли и `git-quality.md`:
+  проверка claims против evidence, tier-aware чек-лист, severity-дисциплина,
+  delta-инструкции, лимит двух взглядов и рекомендация 400–600 строк для T2.
+- **Fake-адаптер:** плейсхолдер `{{head}}` для review-сценариев.
+
+### Fixed
+
+- **Двойной учёт usage возобновляемых сессий:** экспорт возвращает накопленный
+  итог всей сессии; теперь в `run.json.usage.sessions` хранится база по
+  `sessionId`, и вызов добавляет только прирост. При недоступном export —
+  stream-fallback; старая сессия без базы не вычитает накопленный экспорт
+  вслепую. Это исправляет завышение `budget.json`, `byRole` и `byTask`.
+
+### Changed
+
+- `VERSION` — `0.13.0`; обновлены `CONTRACTS.md`, `CONFIG.md`,
+  `ARCHITECTURE.md`, `TESTING.md`, `MIGRATION.md`, `DECISIONS.md`, `CLI.md`,
+  `SECURITY.md`, README и пример `runtime/examples/loop.json`. Старые
+  `.scrum/loop.json`, review-файлы и события обратно совместимы.
+
 ## v0.12.0 — 2026-12-20
 
 ### Added
