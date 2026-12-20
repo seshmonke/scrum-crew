@@ -24,10 +24,14 @@ export const ALLOWED_EMAIL_DOMAINS = new Set([
   "users.noreply.github.com",
 ]);
 
+const PRIVATE_KEY_HEADER = /-----BEGIN (?:(?:RSA|EC|OPENSSH|DSA|ENCRYPTED) )?PRIVATE KEY-----/;
+const PRIVATE_KEY_BLOCK =
+  /-----BEGIN (?:(?:RSA|EC|OPENSSH|DSA|ENCRYPTED) )?PRIVATE KEY-----[\s\S]*?-----END (?:(?:RSA|EC|OPENSSH|DSA|ENCRYPTED) )?PRIVATE KEY-----/g;
+
 export const CONTENT_RULES: PublicContentRule[] = [
   {
     label: "private key",
-    pattern: /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/,
+    pattern: PRIVATE_KEY_HEADER,
     replacement: "<secret>",
   },
   {
@@ -48,7 +52,7 @@ export const CONTENT_RULES: PublicContentRule[] = [
   },
   {
     label: "OpenAI/DeepSeek key",
-    pattern: /\bsk-[A-Za-z0-9]{20,}\b/,
+    pattern: /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}\b/,
     replacement: "<secret>",
   },
   {
@@ -63,7 +67,8 @@ export const CONTENT_RULES: PublicContentRule[] = [
   },
   {
     label: "absolute local path",
-    pattern: /(\/home\/[A-Za-z0-9._-]+\/|\/Users\/[A-Za-z0-9._-]+\/|\/tmp\/)/,
+    pattern:
+      /(\/home\/[A-Za-z0-9._-]+\/|\/Users\/[A-Za-z0-9._-]+\/|\/tmp\/|\/var\/tmp\/|\/root\/|[A-Za-z]:[\\/](?:Users|Documents and Settings)[\\/][^\\/\s]+\\)/,
     replacement: "<path>",
   },
   {
@@ -94,7 +99,18 @@ function isAllowedEmail(email: string): boolean {
 
 export function findPublicViolations(text: string): PublicViolation[] {
   const violations: PublicViolation[] = [];
-  const lines = text.split(/\r?\n/);
+  const blockRegex = new RegExp(PRIVATE_KEY_BLOCK.source, "g");
+  let blockMatch: RegExpExecArray | null;
+  while ((blockMatch = blockRegex.exec(text)) !== null) {
+    const line = text.slice(0, blockMatch.index).split(/\r?\n/).length;
+    violations.push({ line, label: "private key" });
+  }
+  // Blank out complete PEM blocks while preserving line numbers; a partial
+  // header without footer is still caught by the line rule below.
+  const withoutBlocks = text.replace(new RegExp(PRIVATE_KEY_BLOCK.source, "g"), (match) =>
+    match.replace(/[^\r\n]/g, " "),
+  );
+  const lines = withoutBlocks.split(/\r?\n/);
   lines.forEach((line, index) => {
     for (const rule of CONTENT_RULES) {
       if (rule.label === "email") {
@@ -133,9 +149,15 @@ export function sanitizeLocalPaths(text: string, paths: string[]): string {
     );
     output = output.replace(pattern, "<path>");
   }
+  output = output.replace(PRIVATE_KEY_BLOCK, "<secret>");
   output = output.replace(/\/var\/tmp\//g, "<tmp>/");
   output = output.replace(/\/home\/[A-Za-z0-9._-]+\//g, "<path>/");
   output = output.replace(/\/Users\/[A-Za-z0-9._-]+\//g, "<path>/");
+  output = output.replace(/\/root\//g, "<path>/");
+  output = output.replace(
+    /[A-Za-z]:[\\/](?:Users|Documents and Settings)[\\/][^\\/\s]+[\\/]/g,
+    "<path>\\",
+  );
   output = output.replace(/\/tmp\//g, "<tmp>/");
   for (const rule of CONTENT_RULES) {
     if (rule.label === "absolute local path") continue;
