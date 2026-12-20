@@ -18,6 +18,7 @@ import {
 import type { BoardTask, LoopConfig, RunState } from "./types.ts";
 import { parseBrief } from "./schemas.ts";
 import { sanitizeLocalPaths } from "./public-rules.ts";
+import { preflightTask } from "./preflight.ts";
 import {
   atomicWriteFileSync,
   atomicWriteJsonSync,
@@ -140,10 +141,22 @@ export async function validateProject(rootInput: string, forRun = false): Promis
       if (task.status !== "ready") continue;
       try {
         const briefPath = store.resolveBoardBrief(task);
+<<<<<<< HEAD
+        const source = readFileSync(briefPath, "utf8");
+        const meta = parseBrief(source, { requireRole: true });
+        if (meta.task !== task.id || meta.sprint !== task.sprint) {
+          errors.push(`task ${task.id}: brief mismatch`);
+          continue;
+        }
+        const preflight = preflightTask(root, task, meta, source, config);
+        errors.push(...preflight.errors);
+        warnings.push(...preflight.warnings);
+=======
         const meta = parseBrief(readFileSync(briefPath, "utf8"), { requireRole: true });
         if (meta.task !== task.id || meta.sprint !== task.sprint) {
           errors.push(`task ${task.id}: brief mismatch`);
         }
+>>>>>>> origin/main
       } catch (error) {
         errors.push(`task ${task.id}: ${errorMessage(error)}`);
       }
@@ -345,14 +358,16 @@ export async function commandValidate(cwd: string): Promise<number> {
   return result.ok ? EXIT.OK : EXIT.VALIDATION;
 }
 
-function candidateTasks(root: string, sprint: number, requestedTask?: string): {
+function candidateTasks(root: string, sprint: number, requestedTask: string | undefined, config: LoopConfig): {
   tasks: BoardTask[];
   errors: string[];
+  warnings: string[];
 } {
   const store = new Store(root);
   const state = store.readState();
   const board = store.readBoard();
   const errors: string[] = [];
+  const warnings: string[] = [];
   if (state.active_run) errors.push(`active run exists: ${state.active_run}`);
   const candidates = board.tasks.filter((task) => task.sprint === sprint && task.status === "ready");
   const filtered = requestedTask ? candidates.filter((task) => task.id === requestedTask) : candidates;
@@ -369,18 +384,26 @@ function candidateTasks(root: string, sprint: number, requestedTask?: string): {
     }
     try {
       const briefPath = store.resolveBoardBrief(task);
+<<<<<<< HEAD
+      const source = readFileSync(briefPath, "utf8");
+      const meta = parseBrief(source, { requireRole: true });
+=======
       const meta = parseBrief(readFileSync(briefPath, "utf8"), { requireRole: true });
+>>>>>>> origin/main
       if (meta.task !== task.id || meta.sprint !== sprint) {
         errors.push(`brief mismatch for task ${task.id}`);
         continue;
       }
+      const preflight = preflightTask(root, task, meta, source, config);
+      errors.push(...preflight.errors);
+      warnings.push(...preflight.warnings);
     } catch (error) {
       errors.push(`task ${task.id}: ${errorMessage(error)}`);
       continue;
     }
     selected.push(task);
   }
-  return { tasks: selected, errors };
+  return { tasks: selected, errors, warnings };
 }
 
 export async function commandRun(
@@ -404,10 +427,11 @@ export async function commandRun(
     return EXIT.VALIDATION;
   }
   if (options.dryRun) {
-    const plan = candidateTasks(root, options.sprint, options.taskId);
+    const plan = candidateTasks(root, options.sprint, options.taskId, config);
     if (plan.errors.length > 0) {
       console.error("crew-loop run --dry-run: FAILED");
       for (const error of plan.errors) console.error(`  - ${error}`);
+      for (const warning of plan.warnings) console.error(`  warning: ${warning}`);
       return EXIT.VALIDATION;
     }
     const limit = options.maxTasks ?? plan.tasks.length;
@@ -424,6 +448,7 @@ export async function commandRun(
       console.log(`      verify: ${brief.tier === "T0" ? config.commands.verifyT0 ?? config.commands.verify : config.commands.verify}`);
       if (config.gates.redEvidenceTiers.includes(brief.tier)) console.log(`      red probe: ${config.commands.redProbe ?? "(missing)"}`);
     }
+    for (const warning of plan.warnings) console.log(`  warning: ${warning}`);
     console.log("  no changes were made");
     return EXIT.OK;
   }
@@ -601,7 +626,11 @@ export async function commandAnswer(cwd: string, questionId: string, text: strin
     ? current.replace(marker, `${marker}\n\n${safeText}\n`)
     : `${current}\n\n## Ответ\n\n${safeText}\n`;
   atomicWriteFileSync(file, updated);
+<<<<<<< HEAD
+  run.pendingAnswer = { id: questionId, answered: true, answer: safeText };
+=======
   run.pendingAnswer = { id: canonicalId, answered: true, answer: safeText };
+>>>>>>> origin/main
   run.resumeAfterQuestion = true;
   store.writeRunState(run);
   store.appendEvent({ run: id, task: run.taskId, type: "question_answered", data: { questionId: canonicalId, artifact: `.scrum/questions/${canonicalId}.md` } });

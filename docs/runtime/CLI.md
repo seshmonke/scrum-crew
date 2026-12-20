@@ -54,6 +54,11 @@ crew-loop validate
 - наличие sprint-файла активного спринта;
 - наличие `.opencode/skills/scrum-crew/SKILL.md` и файлов агентов;
 - `commands.verify` и корректность остальных ключей `loop.json`;
+- preflight `ready`-задач: `role` в brief, пересечение `owns:` с
+  `protectedPaths` (ошибка), поля AC/delta-спеки в shared/API-схемах или
+  явный residual PBI в `docs/tasks/backlog.md` (ошибка без residual),
+  потребители shared-контракта вне `owns:` и жёсткие даты в
+  time-dependent тестах (предупреждения); done/архивные задачи не ломаются;
 - наличие remote и `remote/<baseBranch>`, если remote задан;
 - для адаптера `opencode`: `opencode --version`, нужные флаги
   `opencode run --help`, `opencode debug agents`, режим агентов
@@ -78,7 +83,9 @@ crew-loop run --sprint N [--task ID] [--max-tasks K] [--dry-run]
   `deferred`).
 - `--dry-run` печатает план и не меняет файлы, не создаёт worktree, не
   делает fetch и не берёт lock. Кандидаты — задачи `ready` нужного спринта
-  с выполненными зависимостями и валидным `brief.md`.
+  с выполненными зависимостями и валидным `brief.md`; для них выполняется тот
+  же preflight, что и в `validate`, с ошибками и предупреждениями по файлу и
+  полю.
 
 Перед запуском выполняется `validate`. При `state.phase: INIT` запуск
 отклоняется: сначала закройте Init. При наличии активного рана команда
