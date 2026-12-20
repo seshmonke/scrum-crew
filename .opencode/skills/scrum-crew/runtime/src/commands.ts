@@ -20,6 +20,7 @@ import { parseBrief } from "./schemas.ts";
 import { sanitizeLocalPaths } from "./public-rules.ts";
 import { preflightTask } from "./preflight.ts";
 import { validateClose } from "./close.ts";
+import { DEFAULT_UPGRADE_GOLDEN_PATH, validateUpgradeGolden } from "./upgrade.ts";
 import {
   atomicWriteFileSync,
   atomicWriteJsonSync,
@@ -520,6 +521,21 @@ export async function commandClose(cwd: string, sprint: number, dryRun: boolean)
   for (const warning of result.warnings) console.log(`  warning: ${warning}`);
   console.log(result.traceMarkdown);
   console.log("  no files were changed");
+  return EXIT.OK;
+}
+
+export async function commandCheckUpgrade(cwd: string, goldenPath?: string): Promise<number> {
+  const root = (await isGitRepository(cwd)) ? await gitTopLevel(cwd) : resolve(cwd);
+  const path = goldenPath ?? DEFAULT_UPGRADE_GOLDEN_PATH;
+  const result = validateUpgradeGolden(root, path);
+  if (!result.ok) {
+    console.error("crew-loop check-upgrade: FAILED");
+    for (const error of result.errors) console.error(`  - ${error}`);
+    return EXIT.VALIDATION;
+  }
+  console.log("crew-loop check-upgrade: OK");
+  console.log(`  golden: ${path}`);
+  console.log(`  checked: ${result.checked}`);
   return EXIT.OK;
 }
 
