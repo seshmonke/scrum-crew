@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
 export interface UpgradeGoldenCheck {
@@ -77,7 +77,30 @@ export function validateUpgradeGolden(rootInput: string, goldenPath = DEFAULT_UP
       errors.push(`${raw.file}: file is missing (project block lost?)`);
       return;
     }
-    const text = readFileSync(target, "utf8");
+    let realRoot: string;
+    let realTarget: string;
+    try {
+      realRoot = realpathSync(root);
+      realTarget = realpathSync(target);
+    } catch (error) {
+      errors.push(`${raw.file}: cannot resolve path: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+    if (realTarget !== realRoot && !realTarget.startsWith(realRoot + sep)) {
+      errors.push(`${raw.file}: resolves outside repository via symlink`);
+      return;
+    }
+    if (!statSync(target).isFile()) {
+      errors.push(`${raw.file}: expected a file, got a directory or special path`);
+      return;
+    }
+    let text: string;
+    try {
+      text = readFileSync(target, "utf8");
+    } catch (error) {
+      errors.push(`${raw.file}: cannot read file: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
     const rel = relative(root, target).split(sep).join("/");
     for (const needle of contains as string[]) {
       if (!text.includes(needle)) {

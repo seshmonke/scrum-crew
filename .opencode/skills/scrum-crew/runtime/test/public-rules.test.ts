@@ -17,16 +17,27 @@ function labels(text: string): string[] {
 
 test("public rules detect every forbidden content pattern", () => {
   const cases: Array<[string, string]> = [
-    ["private key", ["-----BEGIN ", "RSA PRIVATE KEY-----", "\nbody"].join("")],
+    [
+      "private key",
+      ["-----BEGIN ", "RSA PRIVATE KEY-----", "\nMIIEowIBAAKCAQEA", "\n-----END ", "RSA PRIVATE KEY-----"].join(""),
+    ],
+    [
+      "private key",
+      ["-----BEGIN ", "ENCRYPTED PRIVATE KEY-----", "\nMIIEowIBAAKCAQEA", "\n-----END ", "ENCRYPTED PRIVATE KEY-----"].join(""),
+    ],
     ["GitHub token", ["ghp_", "A".repeat(24)].join("")],
     ["GitHub token", ["github_pat_", "A".repeat(24)].join("")],
     ["AWS access key", ["AKIA", "ABCDEFGHIJKLMNOP"].join("")],
     ["Slack token", ["xoxb-", "1234567890", "abcdef"].join("")],
     ["Google API key", ["AIza", "A".repeat(35)].join("")],
     ["OpenAI/DeepSeek key", ["sk-", "a".repeat(24)].join("")],
+    ["OpenAI/DeepSeek key", ["sk-proj-", "a".repeat(24)].join("")],
     ["JWT", ["eyJ" + "a".repeat(12), "b".repeat(12), "c".repeat(12)].join(".")],
     ["database URL with password", "postgres://" + "user" + ":" + "pass@" + "db.example.com/app"],
     ["absolute local path", ["", "home", "alice", "project", "file.ts"].join("/")],
+    ["absolute local path", ["", "var", "tmp", "x"].join("/")],
+    ["absolute local path", ["", "root", "file.txt"].join("/")],
+    ["absolute local path", ["C:", "Users", "alice", "file.txt"].join("\\")],
     ["real-looking phone", ["+7", "999", "000", "00", "01"].join("")],
     ["email", ["real", "person.test"].join("@")],
   ];
@@ -67,20 +78,29 @@ test("public rules classify forbidden paths", () => {
 });
 
 test("sanitizer redacts secrets, paths, database URLs and keeps allowed emails", () => {
-  const privateKey = ["-----BEGIN ", "PRIVATE KEY-----"].join("");
+  const privateKey = [
+    "-----BEGIN ",
+    "RSA PRIVATE KEY-----",
+    "\nMIIEowIBAAKCAQEAsecretbody",
+    "\n-----END ",
+    "RSA PRIVATE KEY-----",
+  ].join("");
   const phone = ["+7", "999", "000", "00", "01"].join("");
   const badEmail = ["buyer", "real.test"].join("@");
   const jwt = ["eyJaaaaaaaaaa", "bbbbbbbbbb", "cccccccccc"].join(".");
   const token = ["ghp_", "A".repeat(24)].join("");
+  const llmKey = ["sk-proj-", "a".repeat(24)].join("");
   const dbUrl = ["postgres://user", "pass@"].join(":") + "db.example.com/app";
   const localDbUrl = "postgres://localuser:localpass@localhost:5432/local";
   const absolute = ["", "home", "alice", "repo", "file.ts"].join("/");
   const cleaned = sanitizeLocalPaths(
-    `key ${privateKey} token ${token} phone ${phone} email demo@example.com ${badEmail} jwt ${jwt} db ${dbUrl} local ${localDbUrl} path ${absolute}`,
+    `key ${privateKey} token ${token} llm ${llmKey} phone ${phone} email demo@example.com ${badEmail} jwt ${jwt} db ${dbUrl} local ${localDbUrl} path ${absolute}`,
     [],
   );
-  assert.equal(cleaned.includes(privateKey), false);
+  assert.equal(cleaned.includes("MIIEowIBAAKCAQEAsecretbody"), false);
+  assert.equal(cleaned.includes("PRIVATE KEY-----"), false);
   assert.equal(cleaned.includes(token), false);
+  assert.equal(cleaned.includes(llmKey), false);
   assert.equal(cleaned.includes(phone), false);
   assert.equal(cleaned.includes(badEmail), false);
   assert.equal(cleaned.includes(jwt), false);

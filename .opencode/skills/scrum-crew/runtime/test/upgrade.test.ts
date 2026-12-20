@@ -120,6 +120,14 @@ test("check-upgrade supports custom golden path and rejects unsafe paths", () =>
   const unsafe = runCli(project, ["check-upgrade", "--golden", ".scrum/unsafe.json"]);
   assert.equal(unsafe.status, 3, unsafe.stderr + unsafe.stdout);
   assert.match(unsafe.stderr, /escapes|relative|outside/);
+  writeFile(
+    project,
+    ".scrum/directory-target.json",
+    JSON.stringify({ schema: 1, checks: [{ file: ".opencode", contains: ["x"] }] }),
+  );
+  const directory = runCli(project, ["check-upgrade", "--golden", ".scrum/directory-target.json"]);
+  assert.equal(directory.status, 3, directory.stderr + directory.stdout);
+  assert.match(directory.stderr, /expected a file/);
 });
 
 test("upgrade guide requires golden check and full .opencode diff", () => {

@@ -61,8 +61,17 @@ function codeSpanFields(text: string): string[] {
 }
 
 function briefAc(source: string): string {
-  const match = /^##[^\n]*\bAC\b[^\n]*$([\s\S]*?)(?=^##\s|$)/m.exec(source);
-  return match?.[1] ?? "";
+  const lines = source.split(/\r?\n/);
+  const start = lines.findIndex((line) => /^##\s/.test(line) && /\bAC\b/i.test(line));
+  if (start < 0) return "";
+  let end = lines.length;
+  for (let index = start + 1; index < lines.length; index += 1) {
+    if (/^##\s/.test(lines[index] ?? "")) {
+      end = index;
+      break;
+    }
+  }
+  return lines.slice(start + 1, end).join("\n");
 }
 
 function schemaCorpus(root: string): string {
@@ -81,9 +90,18 @@ export function residualPbiRegistered(root: string, pbiId: string): boolean {
   const backlogPath = join(root, "docs/tasks/backlog.md");
   if (!existsSync(backlogPath)) return false;
   const lines = readFileSync(backlogPath, "utf8").split(/\r?\n/);
-  const index = lines.findIndex((line) => line.includes(pbiId));
+  const idPattern = new RegExp(`(^|[^A-Za-z0-9-])${escapeRegExp(pbiId)}($|[^A-Za-z0-9-])`);
+  const index = lines.findIndex((line) => idPattern.test(line));
   if (index < 0) return false;
-  const block = lines.slice(index, index + 20).join("\n");
+  let end = lines.length;
+  for (let cursor = index + 1; cursor < lines.length; cursor += 1) {
+    const line = lines[cursor] ?? "";
+    if (/^-\s*\[/.test(line) || /^##\s/.test(line)) {
+      end = cursor;
+      break;
+    }
+  }
+  const block = lines.slice(index, Math.min(end, index + 30)).join("\n");
   return /Owner:/i.test(block) && (/(?:срок|due)\s*:/i.test(block) || /\b\d{2}\.\d{2}\.\d{4}\b/.test(block));
 }
 

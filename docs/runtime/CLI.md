@@ -82,6 +82,7 @@ crew-loop check-upgrade [--golden .scrum/upgrade-golden.json]
 относительные внутри репозитория. Exit 0 при успехе, 3 если файл или блок
 потерян/невалиден. Подробности — `references/upgrade.md` §5.1.
 
+
 ## `close`
 
 ```bash

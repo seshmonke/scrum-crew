@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildSnapshot } from "../src/ui-model.ts";
@@ -118,11 +118,17 @@ test("snapshot with an active or last run keeps planning off", () => {
 
 test("ui server serves planning briefs read-only and rejects invalid paths", async () => {
   const root = planningProject();
+  const phone = ["+7", "999", "000", "00", "01"].join("");
+  const briefPath = join(root, ".scrum/sprints/01/tasks/01.1/brief.md");
+  writeFileSync(briefPath, `${readFileSync(briefPath, "utf8")}\nphone ${phone}\n`);
   const server = await startUiServer({ root, port: 0 });
   try {
     const brief = await fetch(`${server.url}api/brief?sprint=1&task=01.1`);
     assert.equal(brief.status, 200);
-    assert.match(await brief.text(), /# Brief 01\.1/);
+    const briefText = await brief.text();
+    assert.match(briefText, /# Brief 01\.1/);
+    assert.equal(briefText.includes(phone), false);
+    assert.match(briefText, /<phone>/);
     assert.equal(brief.headers.get("cache-control"), "no-store");
     for (const query of ["sprint=1&task=../state", "sprint=0&task=01.1", "sprint=1&task=missing", "sprint=abc&task=01.1"]) {
       const bad = await fetch(`${server.url}api/brief?${query}`);
