@@ -46,7 +46,10 @@
 11. В `board.json` выставить задачам `status: "ready"`, `sprint`, `brief`,
     `depends_on`. Порядок массива задач — приоритет выбора.
 12. Проверить `crew-loop validate` и
-    `crew-loop run --sprint N --dry-run`.
+    `crew-loop run --sprint N --dry-run`. Preflight ловит пересечение
+    `owns:` с `protectedPaths`, поля AC/спеки без shared/API-схемы (нужен
+    явный `Residual PBI: PBI-…` с owner и сроком в backlog), потребителей
+    контракта вне `owns:` и жёсткие даты в time-dependent тестах.
 
 Выход: Goal, Sprint Backlog, changes, риски, evidence-формат, brief'ы,
 готовая доска. T0: TDD/ATDD/e2e/archive не применяются; `verify` +
