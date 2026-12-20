@@ -459,6 +459,19 @@ function approvalForTask(store: Store, taskId: string): Set<string> {
   }
 }
 
+function existingReviewRound(store: Store, sprint: number, taskId: string): number {
+  const dir = join(store.scrumDir, "reviews");
+  if (!existsSync(dir)) return 0;
+  const prefix = `${padSprint(sprint)}-${taskId}-r`;
+  let max = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.startsWith(prefix) || !entry.name.endsWith(".md")) continue;
+    const round = Number.parseInt(entry.name.slice(prefix.length, -3), 10);
+    if (Number.isInteger(round) && round > max) max = round;
+  }
+  return max;
+}
+
 async function selectTask(ctx: LoopContext): Promise<number | null> {
   const active = ctx.board.tasks.filter(
     (task) => task.sprint === ctx.run.sprint && ACTIVE_TASK_STATUSES.has(task.status),
@@ -506,7 +519,7 @@ async function selectTask(ctx: LoopContext): Promise<number | null> {
     ctx.brief = meta;
     ctx.run.phase = "PREPARING";
     ctx.run.attempt = 0;
-    ctx.run.reviewRound = 0;
+    ctx.run.reviewRound = existingReviewRound(ctx.store, ctx.run.sprint, task.id);
     ctx.run.ciRedCycles = 0;
     ctx.run.workerSession = null;
     ctx.run.reviewerSession = null;
@@ -1126,10 +1139,22 @@ async function runReviewSession(ctx: LoopContext, security: boolean): Promise<nu
   const mainReview = security
     ? ctx.store.reviewPath(ctx.run.sprint, taskId, round, true)
     : ctx.store.reviewPath(ctx.run.sprint, taskId, round, false);
-  atomicWriteFileSync(mainReview, source);
+  let finalMeta = meta;
+  if (existsSync(mainReview)) {
+    // Never overwrite review history: replay validates and keeps the existing verdict.
+    const existingSource = sanitizeLocalPaths(readFileSync(mainReview, "utf8"), [worktree, ctx.root, tmpdir()]);
+    finalMeta = validateReviewFile(existingSource, {
+      task: taskId,
+      round,
+      reviewer: agent,
+      pr: ctx.run.pr,
+    });
+  } else {
+    atomicWriteFileSync(mainReview, source);
+  }
   rmSync(worktreeReview, { force: true });
   ctx.store.checkpointTask(ctx.run.id, taskId, ctx.store.worktreeTaskDir(worktree, ctx.run.sprint, taskId));
-  ctx.lastReviewMeta = meta;
+  ctx.lastReviewMeta = finalMeta;
   return null;
 }
 
@@ -1553,6 +1578,7 @@ export async function runLoop(root: string, config: LoopConfig, options: LoopOpt
         }
       } else if (resumeReason === "review_rounds") {
         grant("reviewRounds");
+        grant("attempts");
         if (ctx.run.phase === "REVIEWING" || ctx.run.phase === "WORKING") {
           ctx.run.phase = "FIXING";
         }
