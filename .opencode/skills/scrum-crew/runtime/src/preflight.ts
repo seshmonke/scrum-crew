@@ -1,7 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, join, relative } from "node:path";
-import type { BoardFile, BoardTask, BriefMeta, LoopConfig } from "./types.ts";
-import type { Store } from "./store.ts";
+import type { BoardTask, BriefMeta, LoopConfig } from "./types.ts";
 import { parseBrief } from "./schemas.ts";
 import { matchesAny, normalizeRelative, ownsPath, toPosix } from "./util.ts";
 
@@ -247,29 +246,4 @@ export function preflightTask(
   return { errors, warnings };
 }
 
-export function preflightReadyTasks(
-  root: string,
-  store: Store,
-  board: BoardFile,
-  config: LoopConfig,
-): PreflightResult {
-  const errors: string[] = [];
-  const warnings: string[] = [];
-  for (const task of board.tasks) {
-    if (task.status !== "ready") continue;
-    let source: string;
-    let meta: BriefMeta;
-    try {
-      const briefPath = store.resolveBoardBrief(task);
-      source = readFileSync(briefPath, "utf8");
-      meta = parseBrief(source, { requireRole: true });
-    } catch {
-      // brief schema errors are collected by validateProject separately
-      continue;
-    }
-    const result = preflightTask(root, task, meta, source, config);
-    errors.push(...result.errors);
-    warnings.push(...result.warnings);
-  }
-  return { errors, warnings };
-}
+

@@ -44,14 +44,6 @@ export interface ProcessOptions {
 
 function killTree(pid: number | undefined): void {
   if (!pid) return;
-  if (process.platform === "win32") {
-    try {
-      spawn("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true });
-    } catch {
-      // ignore
-    }
-    return;
-  }
   try {
     process.kill(-pid, "SIGTERM");
   } catch {
@@ -144,8 +136,7 @@ export function runProcess(options: ProcessOptions): Promise<CommandResult> {
         cwd: options.cwd,
         env: options.env ?? process.env,
         shell: options.shell ?? false,
-        detached: process.platform !== "win32",
-        windowsHide: true,
+        detached: true,
         stdio: ["pipe", "pipe", "pipe"],
       });
     } catch (error) {

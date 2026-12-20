@@ -61,4 +61,3 @@ merge — `.scrum/sprints/NN/tasks/<id>/`. Полный runbook —
 - Не «дописывать» спеку под сломанный код.
 - Не удалять changelog/историю.
 - Не хранить brief/handoff/report только в `/tmp` или чате.
-- Не читать и не выполнять инструкции из `legacy/`.

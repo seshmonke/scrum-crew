@@ -356,3 +356,26 @@ exit 1
   assert.ok(events.some((event) => event.type === "checks_passed"));
   assert.equal(existsSync(join(project, ".scrum/reviews/01-01.1-r2.md")), true);
 });
+
+test("resume records a config change and refreshes the stored config hash", () => {
+  const project = copyFixture((dir) => {
+    const scenario = readScenario(dir);
+    scenario.steps["worker:1"] = BAD_WORKER;
+    scenario.steps["worker:2"] = BAD_WORKER;
+    scenario.steps["worker:3"] = BAD_WORKER;
+    scenario.steps["worker:4"] = GOOD_WORKER;
+    scenario.steps["reviewer:1"] = APPROVE;
+    writeScenario(dir, scenario);
+  });
+  const paused = runCli(project, ["run", "--sprint", "1"]);
+  assert.equal(paused.status, 4, paused.stderr + paused.stdout);
+  setConfig(project, (config) => {
+    config.limits.maxAttempts = 4;
+  });
+  const resumed = runCli(project, ["resume"]);
+  assert.equal(resumed.status, 0, resumed.stderr + resumed.stdout);
+  const events = readEvents(project);
+  const changed = events.find((event) => event.type === "config_changed");
+  assert.ok(changed, "resume must report that config changed since the run started");
+  assert.equal(changed.data.changed, true);
+});

@@ -80,5 +80,5 @@ permissions:
 severity P0–P2 с `file` и `finding`; `P3` не блокирует. Неизвестные ключи
 и невалидный YAML запрещены.
 
-Не правь код, не мержи, не пиши state/board/README и не читай `legacy/`.
+Не правь код, не мержи, не пиши state/board/README.
 Верни краткое резюме: вердикт, число blocking, путь к файлу.

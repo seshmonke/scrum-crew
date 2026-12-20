@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type {
@@ -62,17 +62,18 @@ import {
 } from "./git.ts";
 import { GitHubClient } from "./github.ts";
 import { assertTransition } from "./machine.ts";
+import { configHash } from "./config.ts";
 import { rolePrompt } from "./roles.ts";
 import { runProcess, sanitizedEnv } from "./process.ts";
 import { parseReview } from "./schemas.ts";
 import {
   atomicWriteFileSync,
+  ensureDir,
   errorMessage,
   exists as pathExists,
   nowIso,
   padSprint,
   readTextIfExists,
-  sha256,
   sleep,
   toPosix,
 } from "./util.ts";
@@ -204,7 +205,7 @@ function newRunState(id: string, sprint: number, config: LoopConfig, maxTasks: n
     pr: null,
     branch: null,
     worktree: null,
-    configHash: sha256(JSON.stringify(config)),
+    configHash: configHash(config),
   };
 }
 
@@ -480,9 +481,6 @@ async function selectTask(ctx: LoopContext): Promise<number | null> {
     return pauseRun(ctx, "active_tasks_exist", {
       tasks: active.map((task) => task.id),
     });
-  }
-  if (active.length >= ctx.config.wip.ceiling || active.length >= ctx.config.wip.limit) {
-    return pauseRun(ctx, "wip_limit", { active: active.map((task) => task.id) });
   }
   const candidates = ctx.board.tasks.filter(
     (task) => task.sprint === ctx.run.sprint && task.status === "ready",
@@ -1433,11 +1431,7 @@ async function prepareTask(ctx: LoopContext): Promise<number | null> {
         throw new Error(`worktree ${worktree} is on unexpected branch ${existingWorktree.branch ?? "detached"}`);
       }
     } else {
-      if (await localBranchExists(ctx.root, branch)) {
-        await worktreeAdd(ctx.root, worktree, baseRef, branch);
-      } else {
-        await worktreeAdd(ctx.root, worktree, baseRef, branch);
-      }
+      await worktreeAdd(ctx.root, worktree, baseRef, branch);
     }
     ctx.run.baseRef = baseRef;
     ctx.run.baseSha = baseSha;
@@ -1445,7 +1439,6 @@ async function prepareTask(ctx: LoopContext): Promise<number | null> {
     ctx.run.worktree = worktree;
     updateTask(ctx, taskId, { branch, status: "claimed" });
     const targetTaskDir = ctx.store.worktreeTaskDir(worktree, ctx.run.sprint, taskId);
-    const { ensureDir } = await import("./util.ts");
     ensureDir(join(targetTaskDir, "evidence"));
     atomicWriteFileSync(join(targetTaskDir, "brief.md"), readFileSync(join(taskDir, "brief.md")));
     persist(ctx);
@@ -1598,6 +1591,16 @@ export async function runLoop(root: string, config: LoopConfig, options: LoopOpt
           ctx.brief = store.loadBrief(task, ctx.run.sprint);
         }
       }
+      const currentConfigHash = configHash(config);
+      if (ctx.run.configHash !== currentConfigHash) {
+        const previousConfigHash = ctx.run.configHash;
+        ctx.run.configHash = currentConfigHash;
+        event(ctx, "config_changed", {
+          changed: true,
+          previousHash: previousConfigHash,
+          currentHash: currentConfigHash,
+        });
+      }
       event(ctx, "run_resumed", {
         reason: resumeReason,
         source: resumeSource,
@@ -1634,8 +1637,4 @@ export async function runLoop(root: string, config: LoopConfig, options: LoopOpt
   } finally {
     store.releaseLock(ctx.run.id);
   }
-}
-
-function ensureRunDir(store: Store, run: RunState): void {
-  mkdirSync(store.runDir(run.id), { recursive: true });
 }

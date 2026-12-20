@@ -168,10 +168,6 @@ export function validateReviewFile(
   return meta;
 }
 
-export function reviewToMarkdown(meta: ReviewMeta, body: string): string {
-  return `---\ntask: ${JSON.stringify(meta.task)}\nverdict: ${meta.verdict}\npr: ${meta.pr === null ? "null" : meta.pr}\nround: ${meta.round}\nreviewer: ${JSON.stringify(meta.reviewer)}\nblocking: ${meta.blocking.length === 0 ? "[]" : ""}\n---\n${body}`;
-}
-
 export interface RedProbeOptions {
   root: string;
   repoRoot: string;

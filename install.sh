@@ -3,33 +3,68 @@ set -euo pipefail
 
 TARGET=""
 WITH_SCAFFOLD=0
+POSITIONAL=0
+
+usage() {
+  echo "Usage: install.sh [target] [--with-scaffold]"
+}
 
 for arg in "$@"; do
   case "$arg" in
     --with-scaffold) WITH_SCAFFOLD=1 ;;
     -h|--help)
-      echo "Usage: install.sh [target] [--with-scaffold]"
+      usage
       exit 0
       ;;
-    *) if [ -z "$TARGET" ]; then TARGET="$arg"; fi ;;
+    --)
+      ;;
+    -*)
+      echo "install.sh: unknown option: $arg" >&2
+      usage >&2
+      exit 2
+      ;;
+    *)
+      if [ "$POSITIONAL" -gt 0 ]; then
+        echo "install.sh: unexpected argument: $arg" >&2
+        usage >&2
+        exit 2
+      fi
+      TARGET="$arg"
+      POSITIONAL=1
+      ;;
   esac
 done
 
 TARGET="${TARGET:-.}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SOURCE="$ROOT/.opencode"
+DESTINATION="$TARGET/.opencode"
 
 mkdir -p "$TARGET"
 TARGET="$(cd "$TARGET" && pwd)"
 
-mkdir -p "$TARGET/.opencode"
-cp -R "$ROOT/.opencode/." "$TARGET/.opencode/"
+mkdir -p "$DESTINATION/agents"
+cp -R "$SOURCE/agents/." "$DESTINATION/agents/"
 
-echo "Installed skill: $TARGET/.opencode/skills/scrum-crew"
-echo "Installed agents: $TARGET/.opencode/agents"
+SKILL_SOURCE="$SOURCE/skills/scrum-crew"
+SKILL_DESTINATION="$DESTINATION/skills/scrum-crew"
+mkdir -p "$SKILL_DESTINATION/runtime"
+for item in SKILL.md VERSION; do
+  cp "$SKILL_SOURCE/$item" "$SKILL_DESTINATION/$item"
+done
+for item in references assets scripts; do
+  cp -R "$SKILL_SOURCE/$item" "$SKILL_DESTINATION/$item"
+done
+for item in package.json tsconfig.json README.md src ui; do
+  cp -R "$SKILL_SOURCE/runtime/$item" "$SKILL_DESTINATION/runtime/$item"
+done
 
-if [ -d "$TARGET/.opencode/skills/sprint-crew" ]; then
+echo "Installed skill: $DESTINATION/skills/scrum-crew"
+echo "Installed agents: $DESTINATION/agents"
+
+if [ -d "$DESTINATION/skills/sprint-crew" ]; then
   echo ""
-  echo "Warning: old skill found: $TARGET/.opencode/skills/sprint-crew"
+  echo "Warning: old skill found: $DESTINATION/skills/sprint-crew"
   echo "Remove it to avoid two versions of the skill."
 fi
 

@@ -12,9 +12,6 @@ description: "Проводит Init, планирование и церемон�
 Вход: `AGENTS.md` → `.scrum/README.md` → `brief.md` задачи. Карта, а не
 весь репозиторий: 3–5 ссылок под задачу.
 
-**Архив:** каталог `legacy/` — нечитаемый архив ручного режима до v0.8.0.
-Не читать его и не следовать его инструкциям.
-
 ## Режимы
 
 | Режим | Команда | Что делает |
@@ -46,7 +43,6 @@ description: "Проводит Init, планирование и церемон�
 | Голос, тексты, анти-слоп, мотивы | `references/copywriting.md` |
 | Аудит методологии | `references/audit.md` |
 | Обновление скилла | `references/upgrade.md` |
-| Ручной режим до v0.8.0 | не читать: только `legacy/` для истории |
 
 ## Рантайм
 
@@ -211,7 +207,6 @@ worktree вручную. После завершения run артефакты 
 | Дейлик, обзор, ретро | `.scrum/sprints/NN/daily.md`, `review.md`, `retro.md` | SM |
 | Состояние, доска, события, бюджет | `.scrum/state.json`, `board.json`, `events.jsonl`, `budget.json` | рантайм во время run; state/board планировщик до run |
 | Поведение | `openspec/specs/`, `openspec/changes/` | PO/Architect/QA |
-| Архив ручного режима | `legacy/0.7.0/` | никто: не читать |
 
 ## Чек-лист
 
@@ -256,5 +251,4 @@ worktree вручную. После завершения run артефакты 
   retro, handoff, audit.
 - `runtime/` — `crew-loop`: единственный контрольный цикл сборки.
 - `scripts/` — `slop-check.sh`, `motif-check.sh`.
-- `legacy/0.7.0/` — архив ручного режима; не читать.
 - `VERSION` — установленная версия скилла.

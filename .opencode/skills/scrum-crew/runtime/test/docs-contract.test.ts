@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -66,14 +66,11 @@ test("active docs do not reference removed or legacy paths", () => {
         `${relative(skillRoot, file)} references removed path ${needle}`,
       );
     }
-    for (const line of content.split(/\r?\n/)) {
-      if (!line.includes("legacy/")) continue;
-      const rel = relative(skillRoot, file);
-      const allowedWarning =
-        /не читать|не читай|не читает|не следовать|нечитаемый|архив/i.test(line) ||
-        (rel === "SKILL.md" && /архив/i.test(line));
-      assert.ok(allowedWarning, `${rel} mentions legacy/ without an archive warning: ${line}`);
-    }
+    assert.equal(
+      content.includes("legacy/"),
+      false,
+      `${relative(skillRoot, file)} still references removed legacy archive`,
+    );
   }
 });
 
@@ -105,25 +102,11 @@ test("relative markdown links in active skill docs resolve", () => {
   }
 });
 
-test("legacy archive is complete, marked and cannot be discovered as a skill", () => {
-  assert.equal(existsSync(join(legacyRoot, "README.md")), true);
-  assert.equal(existsSync(join(legacyRoot, "0.7.0", "SKILL-0.7.0.md")), true);
-  const legacyFiles = listMarkdown(legacyRoot);
-  assert.ok(legacyFiles.length > 20);
-  for (const file of legacyFiles) {
-    assert.notEqual(
-      basename(file),
-      "SKILL.md",
-      "legacy must not contain a file named exactly SKILL.md",
-    );
-  }
-  for (const file of listMarkdown(join(legacyRoot, "0.7.0"))) {
-    assert.match(
-      readFileSync(file, "utf8"),
-      /ARCHIVED/,
-      `${relative(skillRoot, file)} is missing the ARCHIVED banner`,
-    );
-  }
+test("removed legacy archive and unsupported assets stay removed", () => {
+  const repoRoot = resolve(skillRoot, "../../..");
+  assert.equal(existsSync(legacyRoot), false);
+  assert.equal(existsSync(join(repoRoot, "install.ps1")), false);
+  assert.equal(existsSync(join(repoRoot, "install.cmd")), false);
   assert.equal(existsSync(join(skillRoot, "references/orchestrator.md")), false);
   assert.equal(existsSync(join(skillRoot, "assets/pr.md")), false);
   assert.equal(existsSync(join(skillRoot, "assets/task.md")), false);
