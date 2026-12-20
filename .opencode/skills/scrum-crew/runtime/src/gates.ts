@@ -94,8 +94,9 @@ export function checkSize(entries: { path: string; additions: number; binary: bo
   let additions = 0;
   const counted: Record<string, number> = {};
   const binaryFiles: string[] = [];
+  const policy = config.gates.sizePolicy;
   for (const entry of entries) {
-    if (matchesAny(entry.path, config.gates.sizeExemptPaths)) continue;
+    if (!matchesAny(entry.path, policy.include) || matchesAny(entry.path, policy.exclude)) continue;
     if (entry.binary) {
       binaryFiles.push(entry.path);
       continue;

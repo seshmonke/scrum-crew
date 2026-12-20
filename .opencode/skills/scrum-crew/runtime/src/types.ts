@@ -62,7 +62,10 @@ export interface LoopConfig {
   };
   gates: {
     maxPrAdditions: number;
-    sizeExemptPaths: string[];
+    sizePolicy: {
+      include: string[];
+      exclude: string[];
+    };
     protectedPaths: string[];
     testPathPatterns: string[];
     redEvidenceTiers: Tier[];

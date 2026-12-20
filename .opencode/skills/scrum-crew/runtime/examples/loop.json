@@ -60,7 +60,18 @@
   },
   "gates": {
     "maxPrAdditions": 1200,
-    "sizeExemptPaths": ["docs/**", ".scrum/sprints/**"],
+    "sizePolicy": {
+      "include": ["apps/**", "packages/**", "scripts/**", "infra/**", "apps/api/drizzle/*.sql"],
+      "exclude": [
+        "docs/**",
+        ".scrum/**",
+        "openspec/**",
+        "apps/api/drizzle/meta/**",
+        "**/pnpm-lock.yaml",
+        "**/package-lock.json",
+        "**/yarn.lock"
+      ]
+    },
     "protectedPaths": [
       ".scrum/state.json",
       ".scrum/board.json",
