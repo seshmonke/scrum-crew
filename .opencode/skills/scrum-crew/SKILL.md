@@ -140,12 +140,15 @@ worktree вручную. После завершения run артефакты 
   `board.json`, `events.jsonl` и review-артефактами. Шаблон —
   `assets/review.md`, путь — `.scrum/sprints/NN/review.md`.
 - **Ретро:** 3 что сработало, 3 что мешало, 1–2 действия с owner и сроком.
-- **Закрытие:** `crew-loop close --sprint N --dry-run` (done-задачи,
-  `task_done` = board, residual PBI для `[ ]` в `tasks.md`, ссылки и
-  trace), задачи `[x]`, `verify`, `openspec validate --all --strict`,
-  архив changes, trace полон, долг/postmortem закрыты. Вне активного run
-  SM переводит `state.json` в `CLOSED`, обновляет карту входа и
-  `sprint.md`; следующий спринт — только по команде.
+- **Закрытие:** `crew-loop close --sprint N --dry-run` автоматически
+  проверяет done-задачи, `state.sprint`, `task_done` = board, устойчивые
+  артефакты, passing verify evidence (`result: PASS`, `exit: 0`, `head`),
+  review `task`/`round`/`reviewer` и APPROVE (+ security для T2), residual
+  PBI для `[ ]` в `tasks.md`, ссылки и trace. Ручные гейты — задачи `[x]`,
+  запуск `verify`, `openspec validate --all --strict`, архив changes,
+  закрытие долга/postmortem. Вне активного run SM переводит `state.json` в
+  `CLOSED`, обновляет карту входа и `sprint.md`; следующий спринт — только
+  по команде.
 
 ## Роли
 

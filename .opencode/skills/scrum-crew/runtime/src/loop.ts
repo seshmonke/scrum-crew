@@ -28,6 +28,7 @@ import {
   checkOwnership,
   checkProtectedPaths,
   checkSize,
+  isTaskArtifact,
   runRedProbe,
   sanitizeArtifacts,
   sanitizeLocalPaths,
@@ -57,6 +58,7 @@ import {
   remoteExists,
   revParse,
   squashMergeLocal,
+  statusPaths,
   treeHash,
   worktreeAdd,
   worktreeRemove,
@@ -77,6 +79,7 @@ import {
   nowIso,
   padSprint,
   readTextIfExists,
+  sha256,
   sleep,
   toPosix,
 } from "./util.ts";
@@ -139,6 +142,22 @@ function ensureRunCompat(run: RunState): void {
   if (run.taskActiveSince === undefined) run.taskActiveSince = null;
   run.extensions ??= emptyExtensions();
   run.merge ??= null;
+  run.briefHash ??= null;
+}
+
+function briefIntegrityIssue(ctx: LoopContext): string | null {
+  if (!ctx.run.worktree || !ctx.run.taskId) return null;
+  const durablePath = join(ctx.store.taskDir(ctx.run.sprint, ctx.run.taskId), "brief.md");
+  const worktreePath = join(ctx.store.worktreeTaskDir(ctx.run.worktree, ctx.run.sprint, ctx.run.taskId), "brief.md");
+  if (!existsSync(durablePath) || !existsSync(worktreePath)) {
+    return "brief.md is missing from durable or worktree task directory";
+  }
+  const durableHash = sha256(readFileSync(durablePath, "utf8"));
+  const worktreeHash = sha256(readFileSync(worktreePath, "utf8"));
+  if (!ctx.run.briefHash) ctx.run.briefHash = durableHash;
+  if (durableHash !== ctx.run.briefHash) return "durable brief.md was modified during the run";
+  if (worktreeHash !== ctx.run.briefHash) return "brief.md was modified in the task worktree";
+  return null;
 }
 
 function freezeActiveTime(run: RunState, now = Date.now()): void {
@@ -211,6 +230,7 @@ function newRunState(id: string, sprint: number, config: LoopConfig, maxTasks: n
     worktree: null,
     configHash: configHash(config),
     merge: null,
+    briefHash: null,
   };
 }
 
@@ -426,6 +446,7 @@ function resetTaskState(ctx: LoopContext): void {
   ctx.run.baseSha = null;
   ctx.run.pr = null;
   ctx.run.merge = null;
+  ctx.run.briefHash = null;
   ctx.run.taskStartedAt = null;
   ctx.run.taskActiveMs = 0;
   ctx.run.taskActiveSince = null;
@@ -867,6 +888,9 @@ async function handleVerifying(ctx: LoopContext): Promise<number | null> {
   ctx.run.currentStep = { name: "verify", key: `verify:${ctx.run.attempt}`, startedAt: nowIso() };
   persist(ctx);
 
+  const briefIssue = briefIntegrityIssue(ctx);
+  if (briefIssue) throw new Error(briefIssue);
+
   sanitizeArtifacts(taskDir, [worktree, ctx.root, tmpdir()]);
   await stageAll(worktree);
   const publicViolations = await checkStagedPublicRules(worktree);
@@ -1260,6 +1284,8 @@ async function handleMerging(ctx: LoopContext): Promise<number | null> {
   const taskId = ctx.run.taskId;
   const worktree = ctx.run.worktree;
   const branch = ctx.run.branch;
+  const briefIssue = briefIntegrityIssue(ctx);
+  if (briefIssue) throw new Error(briefIssue);
   await approveChecked(ctx);
   const mergeStepKey = `merge:${ctx.run.reviewRound}`;
   if (!ctx.run.currentStep || ctx.run.currentStep.key !== mergeStepKey) {
@@ -1315,6 +1341,12 @@ async function handleMerging(ctx: LoopContext): Promise<number | null> {
       }
     }
   } else {
+    const unexpectedChanges = (await statusPaths(worktree)).filter(
+      (path) => !isTaskArtifact(path, ctx.run.sprint, taskId),
+    );
+    if (unexpectedChanges.length > 0) {
+      throw new Error(`unexpected worktree changes after review: ${unexpectedChanges.join(", ")}`);
+    }
     let baseRef = ctx.run.baseRef;
     let baseTip = await revParse(worktree, baseRef);
     if (ctx.config.git.remote) {
@@ -1363,6 +1395,19 @@ async function handleMerging(ctx: LoopContext): Promise<number | null> {
     await commitStaged(worktree, `task ${taskId}: merge evidence`);
     const headSha = await revParse(worktree, "HEAD");
     if (!headSha) throw new Error("cannot resolve task HEAD after merge verify");
+    const finalChanged = await changedNames(worktree, baseTip, headSha);
+    const finalOwnership = checkOwnership(finalChanged, ctx.brief, ctx.run.sprint);
+    if (finalOwnership.length > 0) {
+      throw new Error(`final tree paths outside owns: ${finalOwnership.join(", ")}`);
+    }
+    const finalProtected = checkProtectedPaths(finalChanged, ctx.config);
+    if (finalProtected.length > 0) {
+      throw new Error(`final tree protected paths changed: ${finalProtected.join(", ")}`);
+    }
+    const finalSize = checkSize(await numstat(worktree, baseTip, headSha), ctx.config);
+    if (!finalSize.ok) {
+      throw new Error(`final tree size gate failed: ${finalSize.reasons.join("; ")}`);
+    }
     const baseBefore = ctx.config.github.enabled
       ? baseTip
       : (await revParse(ctx.root, ctx.config.git.baseBranch)) ?? baseTip;
@@ -1560,7 +1605,9 @@ async function prepareTask(ctx: LoopContext): Promise<number | null> {
     updateTask(ctx, taskId, { branch, status: "claimed" });
     const targetTaskDir = ctx.store.worktreeTaskDir(worktree, ctx.run.sprint, taskId);
     ensureDir(join(targetTaskDir, "evidence"));
-    atomicWriteFileSync(join(targetTaskDir, "brief.md"), readFileSync(join(taskDir, "brief.md")));
+    const briefContent = readFileSync(join(taskDir, "brief.md"));
+    ctx.run.briefHash = sha256(briefContent.toString("utf8"));
+    atomicWriteFileSync(join(targetTaskDir, "brief.md"), briefContent);
     persist(ctx);
   }
   const worktree = ctx.run.worktree;

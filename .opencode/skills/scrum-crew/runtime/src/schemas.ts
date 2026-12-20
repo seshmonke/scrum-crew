@@ -232,6 +232,9 @@ export function validateRunValue(value: unknown): string[] {
   if (value.pr !== null && (!Number.isInteger(value.pr) || (value.pr as number) <= 0)) {
     errors.push("run.json: pr must be a positive integer or null");
   }
+  if (value.briefHash !== undefined && value.briefHash !== null && !isString(value.briefHash)) {
+    errors.push("run.json: briefHash must be a string or null");
+  }
   if (value.merge !== undefined && value.merge !== null) {
     if (!isObject(value.merge)) errors.push("run.json: merge must be an object or null");
     else {

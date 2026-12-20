@@ -216,6 +216,7 @@ export interface RunState {
   worktree: string | null;
   configHash: string;
   merge?: MergeIntent | null;
+  briefHash?: string | null;
 }
 
 export interface RunCliOptions {

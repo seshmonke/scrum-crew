@@ -136,12 +136,18 @@ review-раундов остаются монотонными. Подробно�
 
 ## Закрытие
 
-0. Перед закрытием выполнить `crew-loop close --sprint N --dry-run`:
-   валидатор проверит done-задачи, `task_done` = board, durable-артефакты,
-   живой residual PBI для `[ ]` в `tasks.md`, ссылки и trace-таблицу.
-   Любой `[ ]` без `PBI-…` с owner и сроком в backlog блокирует закрытие.
-1. Все задачи `[x]`; `verify` зелёный.
-2. `openspec validate --all --strict`; changes заархивированы отдельным PR.
+0. Перед закрытием выполнить `crew-loop close --sprint N --dry-run`.
+   Автоматически валидатор проверяет: done-задачи, `state.sprint`,
+   `task_done` = board, durable-артефакты, passing verify evidence с
+   `result: PASS`, `exit: 0` и `head`, review `task`/`round`/`reviewer` и
+   APPROVE (+ security для T2), живой residual PBI для `[ ]` в `tasks.md`,
+   ссылки и trace-таблицу. Любой `[ ]` без `PBI-…` с owner и сроком в
+   backlog блокирует закрытие.
+   Валидатор не запускает команды проекта: `verify` и
+   `openspec validate --all --strict` — ручные гейты этапа закрытия.
+1. Все задачи `[x]`; `verify` зелёный (ручной запуск).
+2. `openspec validate --all --strict` и архив changes — ручной шаг
+   отдельным PR.
 3. Trace-таблица полна: task → change → PR → review → evidence → status.
 4. Brief/report/handoff/evidence — в durable-папках; `/tmp` не использован.
 5. Коммит закрытия → пуш → CI.

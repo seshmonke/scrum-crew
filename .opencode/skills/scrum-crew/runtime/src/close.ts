@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type { BoardFile, BoardTask, BriefMeta, StateFile } from "./types.ts";
 import { Store } from "./store.ts";
+import { loadConfig } from "./config.ts";
 import { parseBrief, parseReview } from "./schemas.ts";
 import { residualPbiRegistered } from "./preflight.ts";
 import { padSprint, toPosix } from "./util.ts";
@@ -43,6 +44,37 @@ function parseEvents(path: string): { events: RawEvent[]; errors: string[] } {
 
 function nonEmptyFile(path: string): boolean {
   return existsSync(path) && statSync(path).isFile() && statSync(path).size > 0;
+}
+
+function hasPassingVerifyEvidence(dir: string): boolean {
+  if (!existsSync(dir)) return false;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (hasPassingVerifyEvidence(full)) return true;
+      continue;
+    }
+    if (!entry.isFile() || !entry.name.endsWith(".txt")) continue;
+    const text = readFileSync(full, "utf8");
+    if (!/^# verify\s*$/m.test(text)) continue;
+    const result = /^result:\s*(\S+)\s*$/m.exec(text)?.[1];
+    const exit = /^exit:\s*(\S+)\s*$/m.exec(text)?.[1];
+    const head = /^head:\s*([0-9a-fA-F]{7,40})\s*$/m.exec(text)?.[1];
+    if (result === "PASS" && exit === "0" && head !== undefined) return true;
+  }
+  return false;
+}
+
+function expectedReviewerNames(root: string): { primary: string; security: string } {
+  try {
+    const config = loadConfig(root);
+    return {
+      primary: config.agent.opencode.reviewerAgent,
+      security: config.agent.opencode.securityReviewerAgent,
+    };
+  } catch {
+    return { primary: "scrum-reviewer", security: "scrum-security-reviewer" };
+  }
 }
 
 function hasNonEmptyFile(dir: string): boolean {
@@ -227,6 +259,8 @@ export function validateClose(
     };
   }
   if (state.active_run) errors.push(`active run exists: ${state.active_run}; stop/finish it before close`);
+  if (state.sprint !== sprint) errors.push(`state.sprint ${String(state.sprint)} != ${sprint}`);
+  const reviewerNames = expectedReviewerNames(root);
   const sprintTasks = board.tasks.filter((task) => task.sprint === sprint);
   if (sprintTasks.length === 0) errors.push(`no tasks in board.json for sprint ${pad}`);
   const briefs = new Map<string, BriefMeta | null>();
@@ -276,6 +310,8 @@ export function validateClose(
     }
     if (!hasNonEmptyFile(join(dir, "evidence"))) {
       errors.push(`task ${task.id}: evidence/ has no non-empty files`);
+    } else if (!hasPassingVerifyEvidence(join(dir, "evidence"))) {
+      errors.push(`task ${task.id}: evidence has no passing verify with head`);
     }
     const meta = briefs.get(task.id) ?? null;
     const checkReview = (security: boolean): void => {
@@ -285,8 +321,22 @@ export function validateClose(
         errors.push(`task ${task.id}: ${label} artifact missing`);
         return;
       }
+      const prefix = `${pad}-${task.id}${security ? "-security" : ""}-r`;
+      const fileRound = file.slice(prefix.length, -3);
       try {
         const review = parseReview(readFileSync(join(root, ".scrum/reviews", file), "utf8")).meta;
+        if (review.task !== task.id) {
+          errors.push(`task ${task.id}: ${label} ${file} task ${review.task} != ${task.id}`);
+        }
+        if (String(review.round) !== fileRound) {
+          errors.push(`task ${task.id}: ${label} ${file} round ${review.round} != ${fileRound}`);
+        }
+        const expectedReviewer = security ? reviewerNames.security : reviewerNames.primary;
+        if (review.reviewer !== expectedReviewer) {
+          errors.push(
+            `task ${task.id}: ${label} ${file} reviewer ${review.reviewer} != ${expectedReviewer}`,
+          );
+        }
         if (review.verdict !== "APPROVE") {
           errors.push(`task ${task.id}: latest ${label} ${file} is ${review.verdict}, expected APPROVE`);
         }

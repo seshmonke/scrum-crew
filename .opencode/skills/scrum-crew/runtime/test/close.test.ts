@@ -47,7 +47,11 @@ function completedFixture(options: { change?: string; tasksMd?: string; tier?: s
     );
     writeFile(dir, ".scrum/sprints/01/tasks/01.1/report.md", "# Report\n\nDone.\n");
     writeFile(dir, ".scrum/sprints/01/tasks/01.1/handoff.md", "# Handoff\n\nDone.\n");
-    writeFile(dir, ".scrum/sprints/01/tasks/01.1/evidence/verify-1.txt", "ok\n");
+    writeFile(
+      dir,
+      ".scrum/sprints/01/tasks/01.1/evidence/verify-1.txt",
+      `# verify\n\ncommand: true\ncwd: .\nhead: ${"a".repeat(40)}\ntime: 2026-12-20T10:00:00.000Z\nexit: 0\ntimed_out: false\nstopped: false\nresult: PASS\n\n## output\n\nok\n`,
+    );
     writeFile(
       dir,
       ".scrum/reviews/01-01.1-r1.md",
@@ -174,4 +178,42 @@ test("close validator reports broken links in sprint map and sprint file", () =>
   const result = runCli(project, ["close", "--sprint", "1", "--dry-run"]);
   assert.equal(result.status, 3, result.stderr + result.stdout);
   assert.match(result.stderr, /broken link: missing\.md/);
+});
+
+test("close validator rejects mismatched review metadata, sprint and verify evidence", () => {
+  const wrongTask = completedFixture();
+  editFile(wrongTask, ".scrum/reviews/01-01.1-r1.md", (content) => content.replace('task: "01.1"', 'task: "99.9"'));
+  const taskResult = runCli(wrongTask, ["close", "--sprint", "1", "--dry-run"]);
+  assert.equal(taskResult.status, 3, taskResult.stderr + taskResult.stdout);
+  assert.match(taskResult.stderr, /review.*task|task 99\.9/i);
+
+  const wrongRound = completedFixture();
+  editFile(wrongRound, ".scrum/reviews/01-01.1-r1.md", (content) => content.replace("round: 1", "round: 2"));
+  const roundResult = runCli(wrongRound, ["close", "--sprint", "1", "--dry-run"]);
+  assert.equal(roundResult.status, 3, roundResult.stderr + roundResult.stdout);
+  assert.match(roundResult.stderr, /round/i);
+
+  const wrongReviewer = completedFixture();
+  editFile(wrongReviewer, ".scrum/reviews/01-01.1-r1.md", (content) =>
+    content.replace('reviewer: "scrum-reviewer"', 'reviewer: "other-reviewer"'),
+  );
+  const reviewerResult = runCli(wrongReviewer, ["close", "--sprint", "1", "--dry-run"]);
+  assert.equal(reviewerResult.status, 3, reviewerResult.stderr + reviewerResult.stdout);
+  assert.match(reviewerResult.stderr, /reviewer/i);
+
+  const wrongSprint = completedFixture();
+  editFile(wrongSprint, ".scrum/state.json", (content) => {
+    const state = JSON.parse(content) as { sprint: number };
+    state.sprint = 2;
+    return `${JSON.stringify(state, null, 2)}\n`;
+  });
+  const sprintResult = runCli(wrongSprint, ["close", "--sprint", "1", "--dry-run"]);
+  assert.equal(sprintResult.status, 3, sprintResult.stderr + sprintResult.stdout);
+  assert.match(sprintResult.stderr, /sprint/i);
+
+  const badEvidence = completedFixture();
+  writeFile(badEvidence, ".scrum/sprints/01/tasks/01.1/evidence/verify-1.txt", "ok\n");
+  const evidenceResult = runCli(badEvidence, ["close", "--sprint", "1", "--dry-run"]);
+  assert.equal(evidenceResult.status, 3, evidenceResult.stderr + evidenceResult.stdout);
+  assert.match(evidenceResult.stderr, /verify|PASS|head/i);
 });
