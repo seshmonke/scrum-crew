@@ -161,7 +161,7 @@ test("close validator reports missing README and unknown trace rows", () => {
 
   const extraRow = completedFixture();
   editFile(extraRow, ".scrum/sprints/01/sprint.md", (content) =>
-    `${content}\n| 99.9 | [brief](tasks/99.9/brief.md) | — | — | — | — | done |\n`,
+    `${content.trimEnd()}\n| 99.9 | [brief](tasks/99.9/brief.md) | — | — | — | — | done |\n`,
   );
   const extra = runCli(extraRow, ["close", "--sprint", "1", "--dry-run"]);
   assert.equal(extra.status, 3, extra.stderr + extra.stdout);
