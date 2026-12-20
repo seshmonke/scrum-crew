@@ -29,14 +29,14 @@
 |---|---|---|---|
 | `maxAttempts` | integer > 0 | `3` | максимум запусков worker на задачу, включая исправления |
 | `maxReviewRounds` | integer > 0 | `3` | максимум раундов ревью |
-| `maxTaskMinutes` | number > 0 | `60` | лимит времени задачи; таймаут worker ограничен остатком |
+| `maxTaskMinutes` | number > 0 | `60` | лимит активного времени задачи; паузы и ожидание владельца не учитываются, ручной `resume`/`answer` открывает новое окно |
 | `commandTimeoutMinutes` | number > 0 | `30` | таймаут `verify`, setup, RED-пробы и OpenSpec |
 | `maxTaskTokens` | number ≥ 0 \| null | `null` | лимит токенов на задачу |
 | `maxRunTokens` | number ≥ 0 \| null | `null` | лимит токенов на ран |
 | `maxTaskCostUsd` | number ≥ 0 \| null | `null` | лимит стоимости на задачу, USD |
 | `maxRunCostUsd` | number ≥ 0 \| null | `null` | лимит стоимости на ран, USD |
 | `pauseAtBudgetRatio` | number (0, 1] | `0.9` | доля лимита, при достижении которой ран ставится на паузу |
-| `maxCiRedCycles` | integer > 0 | `2` | сколько раз красный CI возвращает задачу в FIXING до остановки |
+| `maxCiRedCycles` | integer > 0 | `2` | сколько раз красный CI возвращает задачу в FIXING до остановки; ручной `resume` после `ci_red` явно добавляет один цикл |
 
 При отсутствии usage от адаптера токенные и стоимостные лимиты не
 применяются; пишется `budget_warning` и `usage_missing: true`.

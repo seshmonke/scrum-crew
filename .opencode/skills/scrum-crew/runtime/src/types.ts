@@ -191,6 +191,14 @@ export interface RunState {
   resumeAfterQuestion: boolean;
   maxTasks: number | null;
   taskStartedAt: string | null;
+  taskActiveMs?: number;
+  taskActiveSince?: string | null;
+  extensions?: {
+    attempts: number;
+    reviewRounds: number;
+    ciRedCycles: number;
+    windows: number;
+  };
   pr: number | null;
   branch: string | null;
   worktree: string | null;
@@ -203,6 +211,8 @@ export interface RunCliOptions {
   maxTasks?: number;
   dryRun?: boolean;
   resumeRunId?: string;
+  resumeReason?: string;
+  resumeSource?: string;
 }
 
 export interface EventRecord {

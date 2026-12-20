@@ -70,13 +70,21 @@ crew-loop approve 03.2 --reason "согласовано"
 Файл `.scrum/approvals/03.2.json` закрывает все gates задачи. Ран
 продолжается автоматически.
 
-### Лимит попыток или раундов ревью
+### Лимит попыток, раундов ревью, CI или времени
 
-Причина `attempts`, `review_rounds`, `ci_red` или `task_timeout`.
+Причина `attempts`, `review_rounds`, `ci_red`, `ci_pending` или `task_timeout`.
 
-- Увеличьте нужный лимит в `.scrum/loop.json` и выполните `crew-loop resume`.
-- Или разберите артефакты, исправьте brief/задачу и запустите новый ран после
-  ручного перевода задачи в `ready`.
+- Лимит времени считается по активному времени задачи: паузы и ожидание
+  владельца не расходуют окно. Ручной `resume`/`answer` открывает новое окно
+  `maxTaskMinutes` и явно выдаёт дополнительный цикл: `attempts` → +1 attempt,
+  `review_rounds` → +1 review round, `ci_red` → +1 CI cycle, attempt и review
+  round. Причина и выдача пишутся в события `run_resumed` и `limit_extended`.
+- Номера `attempt` и `reviewRound` монотонны: новый раунд ревью — новый файл
+  `NN-<task>-r<n>.md`, старые вердикты не перезаписываются.
+- `ci_pending` — checks не зарегистрировались или ещё идут; это не красный CI,
+  `maxCiRedCycles` не расходуется. После `resume` ожидание повторяется.
+- Можно также увеличить лимит в `.scrum/loop.json` перед `resume` или
+  разобрать артефакты и перепланировать задачу.
 - При `onLimit: "defer"` задача уже переведена в `deferred`, а ран завершён.
 
 ### Бюджет

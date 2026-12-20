@@ -83,7 +83,10 @@ reviewer, проверяет гейты, ведёт исправления, бю
 паузу. Ответ — `crew-loop answer NN --text "..."`.
 Human gates из `brief.md` закрываются `crew-loop approve <task-id>`.
 Остановка — `crew-loop stop` или `.scrum/STOP`; продолжение —
-`crew-loop resume`. Подробности — `runtime/README.md`.
+`crew-loop resume`. Ручной `resume`/`answer` явно продлевает окно активного
+времени и нужный лимит, пишет причину в события, а номера попыток и
+review-раундов остаются монотонными. Подробности — `runtime/README.md` и
+`docs/runtime/OPERATIONS.md`.
 
 ## Дейлик
 

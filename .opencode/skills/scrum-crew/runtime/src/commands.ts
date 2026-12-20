@@ -474,7 +474,12 @@ export async function commandResume(cwd: string, runId?: string): Promise<number
   }
   const config = loadConfig(root);
   try {
-    return await runLoop(root, config, { sprint: run.sprint, resumeRunId: id });
+    return await runLoop(root, config, {
+      sprint: run.sprint,
+      resumeRunId: id,
+      resumeReason: run.pause?.reason ?? "manual",
+      resumeSource: "resume",
+    });
   } catch (error) {
     if (error instanceof Error && error.name === "LockError") {
       console.error(`crew-loop resume: ${error.message}`);
@@ -598,12 +603,16 @@ export async function commandAnswer(cwd: string, questionId: string, text: strin
   atomicWriteFileSync(file, updated);
   run.pendingAnswer = { id: questionId, answered: true, answer: safeText };
   run.resumeAfterQuestion = true;
-  run.pause = null;
   store.writeRunState(run);
   store.appendEvent({ run: id, task: run.taskId, type: "question_answered", data: { questionId, artifact: `.scrum/questions/${questionId}.md` } });
   console.log(`crew-loop answer: recorded answer for question ${questionId}; resuming ${id}`);
   try {
-    return await runLoop(root, loadConfig(root), { sprint: run.sprint, resumeRunId: id });
+    return await runLoop(root, loadConfig(root), {
+      sprint: run.sprint,
+      resumeRunId: id,
+      resumeReason: "question",
+      resumeSource: "answer",
+    });
   } catch (error) {
     if (error instanceof Error && error.name === "LockError") return EXIT.LOCKED;
     console.error(`crew-loop answer: ${errorMessage(error)}`);
@@ -659,7 +668,12 @@ export async function commandApprove(cwd: string, taskId: string, reason?: strin
       store.writeRunState(run);
       console.log(`crew-loop approve: gates approved for ${taskId}; resuming ${id}`);
       try {
-        return await runLoop(root, loadConfig(root), { sprint: run.sprint, resumeRunId: id });
+        return await runLoop(root, loadConfig(root), {
+          sprint: run.sprint,
+          resumeRunId: id,
+          resumeReason: "human_gate",
+          resumeSource: "approve",
+        });
       } catch (error) {
         if (error instanceof Error && error.name === "LockError") return EXIT.LOCKED;
         console.error(`crew-loop approve: ${errorMessage(error)}`);
