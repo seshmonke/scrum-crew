@@ -252,7 +252,7 @@ test("worker question pauses the run and answer resumes it", () => {
   assert.equal(parsed.active_run.pause.reason, "question");
   assert.equal(parsed.active_run.pause.questionId, "01");
   assert.equal(existsSync(join(project, ".scrum/questions/01.md")), true);
-  const answered = runCli(project, ["answer", "01", "--text", "Use 42"]);
+  const answered = runCli(project, ["answer", "1", "--text", "Use 42"]);
   assert.equal(answered.status, 0, answered.stderr + answered.stdout);
   const board = readJson<{ tasks: { status: string }[] }>(project, ".scrum/board.json");
   assert.equal(board.tasks[0]?.status, "done");
