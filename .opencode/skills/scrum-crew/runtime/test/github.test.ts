@@ -106,7 +106,7 @@ test("checks classifies buckets and fallback states as pass, fail or pending", a
 
 test("waitChecks retries empty checks with a bounded number of attempts", async () => {
   const gh = makeGh({ "pr checks": [{ stdout: "[]" }] });
-  const summary = await new GitHubClient(gh.binary, process.cwd()).waitChecks(7, 0.005, 0.01);
+  const summary = await new GitHubClient(gh.binary, process.cwd()).waitChecks(7, 0.02, 0.01);
   assert.equal(summary.ok, false);
   assert.equal(summary.failed, false);
   assert.equal(summary.pending, true);
