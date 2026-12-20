@@ -19,6 +19,7 @@ import type { BoardTask, LoopConfig, RunState } from "./types.ts";
 import { parseBrief } from "./schemas.ts";
 import { sanitizeLocalPaths } from "./public-rules.ts";
 import { preflightTask } from "./preflight.ts";
+import { validateClose } from "./close.ts";
 import {
   atomicWriteFileSync,
   atomicWriteJsonSync,
@@ -502,6 +503,24 @@ export async function commandResume(cwd: string, runId?: string): Promise<number
     console.error(`crew-loop resume: ${errorMessage(error)}`);
     return EXIT.ERROR;
   }
+}
+
+export async function commandClose(cwd: string, sprint: number, dryRun: boolean): Promise<number> {
+  const root = (await isGitRepository(cwd)) ? await gitTopLevel(cwd) : resolve(cwd);
+  const result = validateClose(root, sprint);
+  const label = `crew-loop close --sprint ${padSprint(sprint)}${dryRun ? " --dry-run" : ""}`;
+  if (!result.ok) {
+    console.error(`${label}: FAILED`);
+    for (const error of result.errors) console.error(`  - ${error}`);
+    for (const warning of result.warnings) console.error(`  warning: ${warning}`);
+    return EXIT.VALIDATION;
+  }
+  console.log(`${label}: close check: OK`);
+  console.log(`  tasks done: ${result.doneCount}`);
+  for (const warning of result.warnings) console.log(`  warning: ${warning}`);
+  console.log(result.traceMarkdown);
+  console.log("  no files were changed");
+  return EXIT.OK;
 }
 
 export async function commandStatus(cwd: string, json: boolean): Promise<number> {

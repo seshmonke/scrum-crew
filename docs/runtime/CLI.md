@@ -70,6 +70,23 @@ crew-loop validate
 
 Exit 0 при успехе, 3 при ошибках.
 
+## `close`
+
+```bash
+crew-loop close --sprint N [--dry-run]
+```
+
+Валидатор готовности спринта к закрытию (файлы не меняет). Проверяет:
+активный run отсутствует; все задачи спринта в `board.json` — `done`;
+события `task_done` по задачам спринта совпадают с board (без пропусков и
+дублей); у done-задач есть brief/report/handoff и непустой evidence; для
+`[ ]` в `openspec/changes/<change>/tasks.md` (или архивной копии) указан
+PBI-residual, зарегистрированный в `docs/tasks/backlog.md` с owner и сроком;
+ссылки в `.scrum/README.md` и `sprint.md` живые; trace-таблица `sprint.md`
+совпадает со статусами board. В выводе — каноническая trace-таблица из
+`board.json`, событий и review-артефактов. Exit 0 при успехе, 3 при ошибках.
+Запись закрытия (state/README/events) остаётся отдельным шагом SM.
+
 ## `run`
 
 ```bash

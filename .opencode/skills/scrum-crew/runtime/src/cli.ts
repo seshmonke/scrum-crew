@@ -2,6 +2,7 @@
 import {
   commandAnswer,
   commandApprove,
+  commandClose,
   commandInit,
   commandResume,
   commandRun,
@@ -19,6 +20,7 @@ const HELP = `crew-loop ${VERSION} — deterministic control loop for scrum-crew
 Usage:
   crew-loop init [--force]
   crew-loop validate
+  crew-loop close --sprint N [--dry-run]
   crew-loop run --sprint N [--task ID] [--max-tasks K] [--dry-run]
   crew-loop status [--json]
   crew-loop resume [run-id]
@@ -80,6 +82,26 @@ async function main(): Promise<number> {
     case "validate": {
       if (rest.length > 0) return failUsage(`unknown validate argument: ${rest[0]}`);
       return commandValidate(cwd);
+    }
+    case "close": {
+      let sprint: number | undefined;
+      let dryRun = false;
+      for (let i = 0; i < rest.length; ) {
+        const arg = rest[i] ?? "";
+        if (arg === "--dry-run") {
+          dryRun = true;
+          i += 1;
+        } else if (arg === "--sprint" || arg.startsWith("--sprint=")) {
+          const parsed = takeValue(rest, i, "--sprint");
+          if (parsed.error) return failUsage(parsed.error);
+          sprint = Number(parsed.value);
+          i = parsed.next;
+        } else {
+          return failUsage(`unknown close argument: ${arg}`);
+        }
+      }
+      if (!sprint || !Number.isInteger(sprint) || sprint <= 0) return failUsage("--sprint N is required");
+      return commandClose(cwd, sprint, dryRun);
     }
     case "run": {
       let sprint: number | undefined;

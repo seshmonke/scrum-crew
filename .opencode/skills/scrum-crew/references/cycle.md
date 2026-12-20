@@ -136,6 +136,10 @@ review-раундов остаются монотонными. Подробно�
 
 ## Закрытие
 
+0. Перед закрытием выполнить `crew-loop close --sprint N --dry-run`:
+   валидатор проверит done-задачи, `task_done` = board, durable-артефакты,
+   живой residual PBI для `[ ]` в `tasks.md`, ссылки и trace-таблицу.
+   Любой `[ ]` без `PBI-…` с owner и сроком в backlog блокирует закрытие.
 1. Все задачи `[x]`; `verify` зелёный.
 2. `openspec validate --all --strict`; changes заархивированы отдельным PR.
 3. Trace-таблица полна: task → change → PR → review → evidence → status.
