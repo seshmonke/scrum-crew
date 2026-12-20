@@ -77,8 +77,9 @@ crew-loop approve 03.2 --reason "согласовано"
 - Лимит времени считается по активному времени задачи: паузы и ожидание
   владельца не расходуют окно. Ручной `resume`/`answer` открывает новое окно
   `maxTaskMinutes` и явно выдаёт дополнительный цикл: `attempts` → +1 attempt,
-  `review_rounds` → +1 review round, `ci_red` → +1 CI cycle, attempt и review
-  round. Причина и выдача пишутся в события `run_resumed` и `limit_extended`.
+  `review_rounds` → +1 review round и +1 attempt, `ci_red` → +1 CI cycle,
+  attempt и review round. Причина и выдача пишутся в события `run_resumed` и
+  `limit_extended`.
 - Номера `attempt` и `reviewRound` монотонны: новый раунд ревью — новый файл
   `NN-<task>-r<n>.md`, старые вердикты не перезаписываются.
 - `ci_pending` — checks не зарегистрировались или ещё идут; это не красный CI,
