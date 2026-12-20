@@ -12,6 +12,7 @@ import type {
   BoardTask,
   BriefMeta,
   LoopConfig,
+  MergeIntent,
   ReviewFinding,
   ReviewMeta,
   RunState,
@@ -38,6 +39,7 @@ import {
   changedNames,
   commitAll,
   commitStaged,
+  commitWithTreeInRange,
   stageAll,
   stagedNames,
   currentBranch,
@@ -55,6 +57,7 @@ import {
   remoteExists,
   revParse,
   squashMergeLocal,
+  treeHash,
   worktreeAdd,
   worktreeRemove,
   listWorktrees,
@@ -135,6 +138,7 @@ function ensureRunCompat(run: RunState): void {
   if (typeof run.taskActiveMs !== "number" || !Number.isFinite(run.taskActiveMs)) run.taskActiveMs = 0;
   if (run.taskActiveSince === undefined) run.taskActiveSince = null;
   run.extensions ??= emptyExtensions();
+  run.merge ??= null;
 }
 
 function freezeActiveTime(run: RunState, now = Date.now()): void {
@@ -206,6 +210,7 @@ function newRunState(id: string, sprint: number, config: LoopConfig, maxTasks: n
     branch: null,
     worktree: null,
     configHash: configHash(config),
+    merge: null,
   };
 }
 
@@ -420,6 +425,7 @@ function resetTaskState(ctx: LoopContext): void {
   ctx.run.branch = null;
   ctx.run.baseSha = null;
   ctx.run.pr = null;
+  ctx.run.merge = null;
   ctx.run.taskStartedAt = null;
   ctx.run.taskActiveMs = 0;
   ctx.run.taskActiveSince = null;
@@ -1201,6 +1207,52 @@ function prBody(ctx: LoopContext): string {
   ].join("\n");
 }
 
+async function localMergeCommit(ctx: LoopContext, intent: MergeIntent): Promise<string | null> {
+  const tip = await revParse(ctx.root, ctx.config.git.baseBranch);
+  if (!tip || tip === intent.baseBefore) return null;
+  const headTree = await treeHash(ctx.root, intent.head);
+  if (!headTree) return null;
+  if ((await treeHash(ctx.root, tip)) === headTree) return tip;
+  return commitWithTreeInRange(ctx.root, intent.baseBefore, tip, headTree);
+}
+
+async function completeMergedTask(
+  ctx: LoopContext,
+  taskId: string,
+  mergeCommit: string | null,
+): Promise<number | null> {
+  await cleanupWorktree(ctx, false);
+  const processed = ctx.run.processedTasks;
+  if (!processed.includes(taskId)) processed.push(taskId);
+  updateTask(ctx, taskId, { status: "done", reason: null });
+  event(ctx, "task_done", { commit: mergeCommit, pr: ctx.run.pr, artifacts: artifactPrefix(ctx.run.sprint, taskId) }, taskId);
+  resetTaskState(ctx);
+  persist(ctx);
+  return null;
+}
+
+async function finishGithubMerged(
+  ctx: LoopContext,
+  taskId: string,
+  prNumber: number,
+  mergeCommit: string | null,
+): Promise<number | null> {
+  const current = ctx.run.merge;
+  const head = current?.head ?? "";
+  ctx.run.pr = prNumber;
+  if (current) {
+    ctx.run.merge = { ...current, pr: prNumber, status: "merged", commit: mergeCommit };
+  }
+  updateTask(ctx, taskId, { pr: prNumber, status: "merged" });
+  event(ctx, "merged", { pr: prNumber, commit: mergeCommit, head });
+  persist(ctx);
+  if (ctx.config.git.remote) {
+    await fetchRemote(ctx.root, ctx.config.git.remote, ctx.config.git.baseBranch);
+    await fastForward(ctx.root, `${ctx.config.git.remote}/${ctx.config.git.baseBranch}`);
+  }
+  return completeMergedTask(ctx, taskId, mergeCommit);
+}
+
 async function handleMerging(ctx: LoopContext): Promise<number | null> {
   if (!ctx.run.taskId || !ctx.brief || !ctx.run.worktree || !ctx.run.branch || !ctx.run.baseSha) {
     throw new Error("MERGING without task");
@@ -1209,66 +1261,135 @@ async function handleMerging(ctx: LoopContext): Promise<number | null> {
   const worktree = ctx.run.worktree;
   const branch = ctx.run.branch;
   await approveChecked(ctx);
-  ctx.run.currentStep = { name: "merge", key: `merge:${ctx.run.reviewRound}`, startedAt: nowIso() };
-  persist(ctx);
+  const mergeStepKey = `merge:${ctx.run.reviewRound}`;
+  if (!ctx.run.currentStep || ctx.run.currentStep.key !== mergeStepKey) {
+    ctx.run.currentStep = { name: "merge", key: mergeStepKey, startedAt: nowIso() };
+    persist(ctx);
+  }
   const gh = ctx.gh;
   if (ctx.config.github.enabled && !gh) throw new Error("GitHub mode enabled without gh client");
 
-  let baseRef = ctx.run.baseRef;
-  let baseTip = await revParse(worktree, baseRef);
-  if (ctx.config.git.remote) {
-    await fetchRemote(ctx.root, ctx.config.git.remote, ctx.config.git.baseBranch);
-    baseRef = `${ctx.config.git.remote}/${ctx.config.git.baseBranch}`;
-    ctx.run.baseRef = baseRef;
-    baseTip = await revParse(worktree, baseRef);
-  }
-  if (!baseTip) throw new Error(`base ref not found: ${baseRef}`);
-  let remoteBranchSha: string | null = null;
-  if (ctx.config.github.enabled && ctx.config.git.remote) {
-    remoteBranchSha = await lsRemoteBranch(worktree, ctx.config.git.remote, branch);
-  }
-  const headBefore = await revParse(worktree, "HEAD");
-  if (!headBefore || !(await isAncestor(worktree, baseTip, headBefore))) {
-    if (remoteBranchSha) {
-      const merge = await git(worktree, ["-c", "user.name=crew-loop", "-c", "user.email=crew-loop@localhost", "merge", "--no-edit", baseRef], true);
-      if (merge.exitCode !== 0) {
-        await git(worktree, ["merge", "--abort"], true);
-        throw new Error(`cannot update task branch from base: ${merge.stderr.trim() || merge.stdout.trim()}`);
+  const title = ctx.task?.title ?? `task ${taskId}`;
+  const existing = ctx.run.merge ?? null;
+  let prStateChecked = false;
+
+  if (existing) {
+    if (existing.kind === "github") {
+      if (!gh) throw new Error("gh client missing");
+      if (existing.status === "merged") {
+        ctx.run.pr = existing.pr ?? ctx.run.pr;
+        if (ctx.config.git.remote) {
+          await fetchRemote(ctx.root, ctx.config.git.remote, ctx.config.git.baseBranch);
+          await fastForward(ctx.root, `${ctx.config.git.remote}/${ctx.config.git.baseBranch}`);
+        }
+        return completeMergedTask(ctx, taskId, existing.commit ?? null);
+      }
+      let knownPr = existing.pr ?? ctx.run.pr;
+      if (knownPr === null) knownPr = await gh.findPrByHead(branch);
+      if (knownPr !== null) {
+        const view = await gh.viewPr(knownPr);
+        prStateChecked = true;
+        if (view.state === "MERGED") {
+          return finishGithubMerged(ctx, taskId, knownPr, view.mergeCommit ?? existing.commit ?? null);
+        }
+        if (view.state === "CLOSED") throw new Error(`PR #${knownPr} is closed without merge`);
+        if (ctx.run.pr !== knownPr || ctx.run.merge?.pr !== knownPr) {
+          ctx.run.pr = knownPr;
+          ctx.run.merge = { ...existing, pr: knownPr };
+          persist(ctx);
+        }
       }
     } else {
-      await rebase(worktree, baseRef);
+      if (existing.status === "merged") {
+        const commit = existing.commit ?? (await revParse(ctx.root, ctx.config.git.baseBranch));
+        return completeMergedTask(ctx, taskId, commit);
+      }
+      const applied = await localMergeCommit(ctx, existing);
+      if (applied) {
+        ctx.run.merge = { ...existing, status: "merged", commit: applied };
+        ctx.run.pr = null;
+        updateTask(ctx, taskId, { pr: null, branch, status: "merged" });
+        event(ctx, "merged", { pr: null, commit: applied, head: existing.head });
+        persist(ctx);
+        return completeMergedTask(ctx, taskId, applied);
+      }
     }
+  } else {
+    let baseRef = ctx.run.baseRef;
+    let baseTip = await revParse(worktree, baseRef);
+    if (ctx.config.git.remote) {
+      await fetchRemote(ctx.root, ctx.config.git.remote, ctx.config.git.baseBranch);
+      baseRef = `${ctx.config.git.remote}/${ctx.config.git.baseBranch}`;
+      ctx.run.baseRef = baseRef;
+      baseTip = await revParse(worktree, baseRef);
+    }
+    if (!baseTip) throw new Error(`base ref not found: ${baseRef}`);
+    let remoteBranchSha: string | null = null;
+    if (ctx.config.github.enabled && ctx.config.git.remote) {
+      remoteBranchSha = await lsRemoteBranch(worktree, ctx.config.git.remote, branch);
+    }
+    const headBefore = await revParse(worktree, "HEAD");
+    if (!headBefore || !(await isAncestor(worktree, baseTip, headBefore))) {
+      if (remoteBranchSha) {
+        const merge = await git(worktree, ["-c", "user.name=crew-loop", "-c", "user.email=crew-loop@localhost", "merge", "--no-edit", baseRef], true);
+        if (merge.exitCode !== 0) {
+          await git(worktree, ["merge", "--abort"], true);
+          throw new Error(`cannot update task branch from base: ${merge.stderr.trim() || merge.stdout.trim()}`);
+        }
+      } else {
+        await rebase(worktree, baseRef);
+      }
+    }
+    const mergeVerifyCommand = ctx.brief.tier === "T0"
+      ? ctx.config.commands.verifyT0 ?? ctx.config.commands.verify ?? ""
+      : ctx.config.commands.verify ?? "";
+    const mergeVerify = await verifyOnce(ctx, mergeVerifyCommand, `verify-merge-${ctx.run.reviewRound}.txt`, ctx.run.attempt);
+    if (mergeVerify.stopped) {
+      event(ctx, "verify_failed", { attempt: ctx.run.attempt, merge: true, stopped: true });
+      return stopRun(ctx, "STOP file", "file");
+    }
+    if (!mergeVerify.ok) {
+      event(ctx, "verify_failed", { attempt: ctx.run.attempt, merge: true, reasons: mergeVerify.reasons });
+      throw new Error(`merge verify failed: ${mergeVerify.reasons.join("; ")}`);
+    }
+    event(ctx, "verify_passed", { attempt: ctx.run.attempt, merge: true, command: mergeVerifyCommand });
+    const mergeTaskDir = ctx.store.worktreeTaskDir(worktree, ctx.run.sprint, taskId);
+    sanitizeArtifacts(mergeTaskDir, [worktree, ctx.root, tmpdir()]);
+    await stageAll(worktree);
+    const mergePublicViolations = await checkStagedPublicRules(worktree);
+    if (mergePublicViolations.length > 0) {
+      throw new Error(`public check failed before merge commit: ${mergePublicViolations.join("; ")}`);
+    }
+    await commitStaged(worktree, `task ${taskId}: merge evidence`);
+    const headSha = await revParse(worktree, "HEAD");
+    if (!headSha) throw new Error("cannot resolve task HEAD after merge verify");
+    const baseBefore = ctx.config.github.enabled
+      ? baseTip
+      : (await revParse(ctx.root, ctx.config.git.baseBranch)) ?? baseTip;
+    ctx.run.merge = {
+      kind: ctx.config.github.enabled ? "github" : "local",
+      taskId,
+      head: headSha,
+      baseBefore,
+      branch,
+      pr: ctx.run.pr,
+      title,
+      status: "pending",
+      commit: null,
+    };
+    persist(ctx);
   }
-  const mergeVerifyCommand = ctx.brief.tier === "T0"
-    ? ctx.config.commands.verifyT0 ?? ctx.config.commands.verify ?? ""
-    : ctx.config.commands.verify ?? "";
-  const mergeVerify = await verifyOnce(ctx, mergeVerifyCommand, `verify-merge-${ctx.run.reviewRound}.txt`, ctx.run.attempt);
-  if (mergeVerify.stopped) {
-    event(ctx, "verify_failed", { attempt: ctx.run.attempt, merge: true, stopped: true });
-    return stopRun(ctx, "STOP file", "file");
-  }
-  if (!mergeVerify.ok) {
-    event(ctx, "verify_failed", { attempt: ctx.run.attempt, merge: true, reasons: mergeVerify.reasons });
-    throw new Error(`merge verify failed: ${mergeVerify.reasons.join("; ")}`);
-  }
-  event(ctx, "verify_passed", { attempt: ctx.run.attempt, merge: true, command: mergeVerifyCommand });
-  const mergeTaskDir = ctx.store.worktreeTaskDir(worktree, ctx.run.sprint, taskId);
-  sanitizeArtifacts(mergeTaskDir, [worktree, ctx.root, tmpdir()]);
-  await stageAll(worktree);
-  const mergePublicViolations = await checkStagedPublicRules(worktree);
-  if (mergePublicViolations.length > 0) {
-    throw new Error(`public check failed before merge commit: ${mergePublicViolations.join("; ")}`);
-  }
-  await commitStaged(worktree, `task ${taskId}: merge evidence`);
-  const headSha = await revParse(worktree, "HEAD");
-  if (!headSha) throw new Error("cannot resolve task HEAD after merge verify");
 
-  let mergeCommit: string | null = null;
-  let prNumber = ctx.run.pr;
+  const intent = ctx.run.merge;
+  if (!intent) throw new Error("merge intent missing");
+  const headSha = intent.head;
+  let prNumber = intent.pr ?? ctx.run.pr;
+
   if (ctx.config.github.enabled) {
     if (!gh) throw new Error("gh client missing");
     const remote = ctx.config.git.remote;
     if (!remote) throw new Error("github mode requires remote");
+    const remoteBranchSha = await lsRemoteBranch(worktree, remote, branch);
     if (remoteBranchSha) {
       if (remoteBranchSha !== headSha && !(await isAncestor(worktree, remoteBranchSha, headSha))) {
         throw new Error("remote task branch diverged; force push is forbidden");
@@ -1277,28 +1398,38 @@ async function handleMerging(ctx: LoopContext): Promise<number | null> {
     if (remoteBranchSha !== headSha) {
       await pushBranch(worktree, remote, branch);
     }
-    const title = ctx.task?.title ?? `task ${taskId}`;
     const bodyFile = join(ctx.store.runLogDir(ctx.run.id, taskId), "pr-body.md");
     atomicWriteFileSync(bodyFile, prBody(ctx));
     if (prNumber === null) {
-      prNumber = await gh.findOpenPrByHead(branch);
+      prNumber = await gh.findPrByHead(branch);
+    }
+    if (prNumber !== null && !prStateChecked) {
+      const view = await gh.viewPr(prNumber);
+      if (view.state === "MERGED") {
+        return finishGithubMerged(ctx, taskId, prNumber, view.mergeCommit);
+      }
+      if (view.state === "CLOSED") throw new Error(`PR #${prNumber} is closed without merge`);
     }
     if (prNumber === null) {
       prNumber = await gh.createPr({
         base: ctx.config.git.baseBranch,
         head: branch,
-        title,
+        title: intent.title,
         bodyFile,
         labels: [ctx.config.github.reviewedLabel],
       });
       ctx.run.pr = prNumber;
+      ctx.run.merge = { ...intent, pr: prNumber };
       updateTask(ctx, taskId, { pr: prNumber, branch, status: "approved" });
       event(ctx, "pr_opened", { pr: prNumber, head: headSha });
+      persist(ctx);
     } else {
-      await gh.updatePr(prNumber, { title, bodyFile });
+      await gh.updatePr(prNumber, { title: intent.title, bodyFile });
       ctx.run.pr = prNumber;
+      ctx.run.merge = { ...intent, pr: prNumber };
       updateTask(ctx, taskId, { pr: prNumber, branch });
       event(ctx, "pr_updated", { pr: prNumber, head: headSha });
+      persist(ctx);
     }
     await gh.addLabel(prNumber, ctx.config.github.reviewedLabel);
     if (ctx.config.github.waitChecks) {
@@ -1327,6 +1458,7 @@ async function handleMerging(ctx: LoopContext): Promise<number | null> {
       event(ctx, "checks_passed", { pr: prNumber, detail: checks.detail });
     }
     const view = await gh.viewPr(prNumber);
+    let mergeCommit: string | null;
     if (view.state !== "MERGED") {
       await gh.mergeSquash(prNumber, headSha);
       const after = await gh.viewPr(prNumber);
@@ -1335,31 +1467,19 @@ async function handleMerging(ctx: LoopContext): Promise<number | null> {
     } else {
       mergeCommit = view.mergeCommit;
     }
-    ctx.run.pr = prNumber;
-    updateTask(ctx, taskId, { pr: prNumber, status: "merged" });
-    event(ctx, "merged", { pr: prNumber, commit: mergeCommit, head: headSha });
-    if (ctx.config.git.remote) {
-      await fastForward(ctx.root, `${ctx.config.git.remote}/${ctx.config.git.baseBranch}`);
-    }
-  } else {
-    const mainBranch = await currentBranch(ctx.root);
-    if (mainBranch !== ctx.config.git.baseBranch) {
-      throw new Error(`local merge requires ${ctx.config.git.baseBranch} checked out in main worktree, got ${mainBranch}`);
-    }
-    const title = ctx.task?.title ?? `task ${taskId}`;
-    mergeCommit = await squashMergeLocal(ctx.root, branch, `task ${taskId}: ${title}`);
-    updateTask(ctx, taskId, { pr: null, branch, status: "merged" });
-    event(ctx, "merged", { pr: null, commit: mergeCommit, head: headSha });
+    return finishGithubMerged(ctx, taskId, prNumber, mergeCommit);
   }
 
-  await cleanupWorktree(ctx, false);
-  const processed = ctx.run.processedTasks;
-  if (!processed.includes(taskId)) processed.push(taskId);
-  updateTask(ctx, taskId, { status: "done", reason: null });
-  event(ctx, "task_done", { commit: mergeCommit, pr: ctx.run.pr, artifacts: artifactPrefix(ctx.run.sprint, taskId) }, taskId);
-  resetTaskState(ctx);
+  const mainBranch = await currentBranch(ctx.root);
+  if (mainBranch !== ctx.config.git.baseBranch) {
+    throw new Error(`local merge requires ${ctx.config.git.baseBranch} checked out in main worktree, got ${mainBranch}`);
+  }
+  const mergeCommit = await squashMergeLocal(ctx.root, branch, `task ${taskId}: ${intent.title}`);
+  ctx.run.merge = { ...intent, status: "merged", commit: mergeCommit };
+  updateTask(ctx, taskId, { pr: null, branch, status: "merged" });
+  event(ctx, "merged", { pr: null, commit: mergeCommit, head: headSha });
   persist(ctx);
-  return null;
+  return completeMergedTask(ctx, taskId, mergeCommit);
 }
 
 async function step(ctx: LoopContext): Promise<number | null> {

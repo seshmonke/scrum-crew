@@ -232,6 +232,32 @@ export function validateRunValue(value: unknown): string[] {
   if (value.pr !== null && (!Number.isInteger(value.pr) || (value.pr as number) <= 0)) {
     errors.push("run.json: pr must be a positive integer or null");
   }
+  if (value.merge !== undefined && value.merge !== null) {
+    if (!isObject(value.merge)) errors.push("run.json: merge must be an object or null");
+    else {
+      if (!["github", "local"].includes(String(value.merge.kind))) errors.push("run.json: merge.kind is invalid");
+      if (!isString(value.merge.taskId) || !isSafeId(value.merge.taskId)) {
+        errors.push("run.json: merge.taskId must be a safe identifier");
+      }
+      for (const key of ["head", "baseBefore", "branch", "title"]) {
+        if (!isString(value.merge[key]) || value.merge[key] === "") {
+          errors.push(`run.json: merge.${key} must be a non-empty string`);
+        }
+      }
+      if (
+        value.merge.pr !== null &&
+        (!Number.isInteger(value.merge.pr) || (value.merge.pr as number) <= 0)
+      ) {
+        errors.push("run.json: merge.pr must be a positive integer or null");
+      }
+      if (!["pending", "merged"].includes(String(value.merge.status))) {
+        errors.push("run.json: merge.status is invalid");
+      }
+      if (value.merge.commit !== undefined && value.merge.commit !== null && !isString(value.merge.commit)) {
+        errors.push("run.json: merge.commit must be a string or null");
+      }
+    }
+  }
   return errors;
 }
 

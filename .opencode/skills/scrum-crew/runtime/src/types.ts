@@ -157,6 +157,18 @@ export interface QuestionState {
   answer?: string;
 }
 
+export interface MergeIntent {
+  kind: "github" | "local";
+  taskId: string;
+  head: string;
+  baseBefore: string;
+  branch: string;
+  pr: number | null;
+  title: string;
+  status: "pending" | "merged";
+  commit?: string | null;
+}
+
 export interface RunState {
   schema: 1;
   id: string;
@@ -203,6 +215,7 @@ export interface RunState {
   branch: string | null;
   worktree: string | null;
   configHash: string;
+  merge?: MergeIntent | null;
 }
 
 export interface RunCliOptions {

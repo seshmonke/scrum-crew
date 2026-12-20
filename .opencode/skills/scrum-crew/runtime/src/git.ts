@@ -307,6 +307,26 @@ export async function isAncestor(cwd: string, ancestor: string, descendant: stri
   return result.exitCode === 0;
 }
 
+export async function treeHash(cwd: string, ref: string): Promise<string | null> {
+  const result = await git(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{tree}`], true);
+  return result.exitCode === 0 ? result.stdout.trim() : null;
+}
+
+export async function commitWithTreeInRange(
+  cwd: string,
+  base: string,
+  tip: string,
+  tree: string,
+): Promise<string | null> {
+  const result = await git(cwd, ["log", "--format=%H %T", `${base}..${tip}`], true);
+  if (result.exitCode !== 0) return null;
+  for (const line of result.stdout.split(/\r?\n/)) {
+    const [commit, commitTree] = line.trim().split(/\s+/);
+    if (commit && commitTree === tree) return commit;
+  }
+  return null;
+}
+
 export async function hasUncommittedChanges(cwd: string): Promise<boolean> {
   return (await statusPaths(cwd)).length > 0;
 }

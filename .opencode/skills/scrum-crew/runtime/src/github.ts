@@ -86,6 +86,23 @@ export class GitHubClient {
     }
   }
 
+  async findPrByHead(branch: string): Promise<number | null> {
+    const result = await this.gh(
+      ["pr", "list", "--head", branch, "--state", "all", "--json", "number,state"],
+      false,
+      30_000,
+    );
+    try {
+      const parsed = JSON.parse(result.stdout) as { number?: number; state?: string }[];
+      const open = parsed.find((entry) => entry.state === "OPEN");
+      const merged = parsed.find((entry) => entry.state === "MERGED");
+      const candidate = open ?? merged ?? parsed[0];
+      return typeof candidate?.number === "number" ? candidate.number : null;
+    } catch {
+      throw new Error(`cannot parse gh pr list output: ${result.stdout}`);
+    }
+  }
+
   async createPr(input: {
     base: string;
     head: string;
